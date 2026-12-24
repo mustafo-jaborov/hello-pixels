@@ -520,6 +520,99 @@
       border-color: #60a5fa;
       color: #dbeafe;
     }
+    .mp-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 8, 15, 0.72);
+      backdrop-filter: blur(6px);
+      padding: 16px;
+    }
+    .mp-backdrop.open {
+      display: flex;
+    }
+    .mp-card {
+      width: 100%;
+      max-width: 360px;
+      background: var(--panel);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .mp-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .mp-code-box {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 0.28em;
+      color: #7dd3fc;
+      font-variant-numeric: tabular-nums;
+      user-select: all;
+    }
+    .mp-input {
+      width: 100%;
+      height: 42px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0b1220;
+      color: var(--text);
+      font-size: 20px;
+      font-weight: 700;
+      text-align: center;
+      letter-spacing: 0.24em;
+      outline: none;
+    }
+    .mp-input:focus {
+      border-color: var(--accent);
+    }
+    .mp-row {
+      display: flex;
+      gap: 8px;
+    }
+    .mp-row .btn {
+      flex: 1;
+      height: 36px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .mp-note {
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--muted);
+      background: rgba(30, 41, 59, 0.5);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .mp-status {
+      font-size: 12px;
+      color: #4ade80;
+      font-weight: 600;
+      text-align: center;
+    }
+    .mp-err {
+      font-size: 12px;
+      color: #f87171;
+      text-align: center;
+      min-height: 16px;
+    }
   </style>
 </head>
 <body>
@@ -546,6 +639,7 @@
         <button id="weatherBtn" class="btn" title="Погода: выкл, горячо, холодно, дождь (холодно + дождь = снег)">☁ Погода</button>
         <button id="gfxBtn" class="btn" title="Переключить графику 2D / 3D">🧊 2D</button>
         <button id="fpsUnlockBtn" class="btn" title="Попытаться снять лимит FPS (турбо-цикл без rAF)">🔓 FPS</button>
+        <button id="mpBtn" class="btn" title="Мультиплеер: создать комнату или войти по 4-значному коду">👥 Мультиплеер</button>
         <button id="soundBtn" class="btn btn-icon active" title="Звуковые эффекты">🔊</button>
         <button id="clearBtn" class="btn danger" title="Очистить поле">✕ Очистить</button>
       </div>
@@ -680,6 +774,36 @@
     </div>
   </div>
 
+  <div class="mp-backdrop" id="mpModal" role="dialog" aria-modal="true" aria-label="Мультиплеер">
+    <div class="mp-card">
+      <div class="mp-header">
+        <span>👥 Мультиплеер</span>
+        <button id="mpCloseBtn" class="btn btn-icon" title="Закрыть">✕</button>
+      </div>
+
+      <div id="mpLobbyView" style="display:flex;flex-direction:column;gap:10px;">
+        <button id="mpCreateBtn" class="btn active" style="height:38px;font-size:13px;font-weight:600;">➕ Создать комнату</button>
+        <div style="text-align:center;font-size:11px;color:var(--muted);">или введи 4-значный код друга</div>
+        <input id="mpCodeInput" class="mp-input" type="text" maxlength="4" inputmode="numeric" placeholder="0000" />
+        <div class="mp-err" id="mpErr"></div>
+        <button id="mpJoinBtn" class="btn" style="height:38px;font-size:13px;font-weight:600;">🔑 Войти в комнату</button>
+      </div>
+
+      <div id="mpRoomView" style="display:none;flex-direction:column;gap:10px;">
+        <div style="font-size:12px;color:var(--muted);text-align:center;">Код вашей комнаты:</div>
+        <div class="mp-code-box" id="mpRoomCodeDisplay">0000</div>
+        <div class="mp-status" id="mpStatusText">В комнате: 1 · Ожидание друга...</div>
+        <div class="mp-row">
+          <button id="mpCopyBtn" class="btn">📋 Копировать</button>
+          <button id="mpLeaveBtn" class="btn danger">🚪 Выйти</button>
+        </div>
+      </div>
+
+      <div class="mp-note">
+        В этом предпросмотре нет внешнего игрового сервера, поэтому код работает для синхронизации в реальном времени между открытыми вкладками одного браузера (игровой курсор друга, существа, взрывы, рисование и переключатели).
+      </div>
+    </div>
+  </div>
   <div class="speed-dropdown" id="speedDropdown" aria-label="Множитель скорости времени"></div>
   <div class="weather-dropdown" id="weatherDropdown" aria-label="Выбор погоды">
     <button class="weather-opt active" data-weather="off"><span>Выкл</span></button>
@@ -891,6 +1015,153 @@
       for (let i = 0; i < 256; i++) SIN_LUT[i] = Math.sin((i / 256) * Math.PI * 2);
       let unlockFps = false;
       let turboTimer = null;
+      let mpChannel = null;
+      let mpRoomCode = null;
+      let mpClientId = Math.random().toString(36).slice(2, 10);
+      let mpIsApplyingRemote = false;
+      let mpPeers = new Set();
+      let remoteCursor = { active: false, x: 0, y: 0, lastSeen: 0 };
+      let lastCursorSent = 0;
+
+      function mpSend(msg) {
+        if (!mpChannel || mpIsApplyingRemote) return;
+        try {
+          mpChannel.postMessage(Object.assign({ sender: mpClientId, ts: Date.now() }, msg));
+        } catch (_) {}
+      }
+
+      function mpUpdateUI() {
+        const btn = document.getElementById('mpBtn');
+        const lobby = document.getElementById('mpLobbyView');
+        const room = document.getElementById('mpRoomView');
+        const codeEl = document.getElementById('mpRoomCodeDisplay');
+        const statusEl = document.getElementById('mpStatusText');
+        if (!btn) return;
+        if (mpRoomCode) {
+          btn.textContent = `👥 ${mpRoomCode}`;
+          btn.classList.add('active');
+          lobby.style.display = 'none';
+          room.style.display = 'flex';
+          codeEl.textContent = mpRoomCode;
+          const total = 1 + mpPeers.size;
+          statusEl.textContent = total > 1
+            ? `Подключено игроков: ${total} · Синхронизация активна`
+            : `В комнате: 1 · Ожидание друга...`;
+        } else {
+          btn.textContent = '👥 Мультиплеер';
+          btn.classList.remove('active');
+          lobby.style.display = 'flex';
+          room.style.display = 'none';
+        }
+      }
+
+      function mpHandleMessage(e) {
+        const data = e.data;
+        if (!data || data.sender === mpClientId) return;
+        mpIsApplyingRemote = true;
+        try {
+          if (data.type === 'hello') {
+            mpPeers.add(data.sender);
+            mpSend({ type: 'hello_ack' });
+            mpUpdateUI();
+            // Send lightweight world preset & creatures snapshot
+            mpSend({
+              type: 'sync_state',
+              preset: activePreset,
+              gravity,
+              wind,
+              weatherTemp,
+              weatherRain,
+              communicatingVessels,
+              creatures: creatures.map(c => ({
+                type: c.type, x: c.x, y: c.y, dir: c.dir, color: c.color
+              }))
+            });
+          } else if (data.type === 'hello_ack') {
+            mpPeers.add(data.sender);
+            mpUpdateUI();
+          } else if (data.type === 'bye') {
+            mpPeers.delete(data.sender);
+            remoteCursor.active = false;
+            mpUpdateUI();
+          } else if (data.type === 'cursor') {
+            remoteCursor.active = true;
+            remoteCursor.x = data.x;
+            remoteCursor.y = data.y;
+            remoteCursor.lastSeen = performance.now();
+          } else if (data.type === 'paint') {
+            const prevBrush = brushSize;
+            const prevRep = replaceMode;
+            brushSize = data.brushSize;
+            replaceMode = data.replaceMode;
+            if (data.isLine) {
+              paintLine(data.x0, data.y0, data.x1, data.y1, data.el);
+            } else {
+              paintCircle(data.x, data.y, data.el);
+            }
+            brushSize = prevBrush;
+            replaceMode = prevRep;
+          } else if (data.type === 'spawn') {
+            spawnCreature(data.ctype, data.x, data.y);
+          } else if (data.type === 'preset') {
+            loadPreset(data.name);
+          } else if (data.type === 'explode') {
+            explode(data.x, data.y, data.r, data.str);
+          } else if (data.type === 'switch') {
+            toggleSwitchAt(data.x, data.y);
+          } else if (data.type === 'gravity') {
+            gravity = data.val;
+            document.querySelectorAll('.seg-btn[data-grav]').forEach((b) => {
+              b.classList.toggle('active', Number(b.dataset.grav) === gravity);
+            });
+            gravLabel.textContent = gravity === 1 ? 'Обычная' : (gravity === 0 ? 'Невесомость' : 'Обратная');
+          } else if (data.type === 'weather') {
+            weatherTemp = data.temp;
+            weatherRain = data.rain;
+            updateWeatherUI();
+          } else if (data.type === 'sync_state') {
+            gravity = data.gravity;
+            wind = data.wind;
+            weatherTemp = data.weatherTemp;
+            weatherRain = data.weatherRain;
+            communicatingVessels = data.communicatingVessels;
+            updateWeatherUI();
+            if (Array.isArray(data.creatures)) {
+              creatures = [];
+              data.creatures.forEach(cr => spawnCreature(cr.type, cr.x, cr.y));
+            }
+          }
+        } finally {
+          mpIsApplyingRemote = false;
+        }
+      }
+
+      function mpJoinRoom(code) {
+        mpLeaveRoom();
+        mpRoomCode = code;
+        mpPeers.clear();
+        try {
+          if (typeof BroadcastChannel !== 'undefined') {
+            mpChannel = new BroadcastChannel('hello-pixels-room-' + code);
+            mpChannel.onmessage = mpHandleMessage;
+            mpSend({ type: 'hello' });
+          }
+        } catch (_) {}
+        mpUpdateUI();
+        playClickSound();
+      }
+
+      function mpLeaveRoom() {
+        if (mpChannel) {
+          mpSend({ type: 'bye' });
+          try { mpChannel.close(); } catch (_) {}
+          mpChannel = null;
+        }
+        mpRoomCode = null;
+        mpPeers.clear();
+        remoteCursor.active = false;
+        mpUpdateUI();
+      }
 
       // UI state
       let selectedEl = SAND;
@@ -3339,6 +3610,22 @@
           overlayCanvas.style.transform = '';
         }
 
+        // Draw remote friend cursor when in multiplayer room
+        if (remoteCursor.active && performance.now() - remoteCursor.lastSeen < 3500) {
+          const rcx = remoteCursor.x * scaleX;
+          const rcy = remoteCursor.y * scaleY;
+          overlayCtx.save();
+          overlayCtx.strokeStyle = '#4ade80';
+          overlayCtx.lineWidth = 2;
+          overlayCtx.beginPath();
+          overlayCtx.arc(rcx, rcy, 8, 0, Math.PI * 2);
+          overlayCtx.stroke();
+          overlayCtx.fillStyle = '#4ade80';
+          overlayCtx.font = 'bold 10px sans-serif';
+          overlayCtx.fillText('Друг', rcx + 11, rcy + 4);
+          overlayCtx.restore();
+        }
+
         if (!pointerInCanvas || pointerClientX < 0) return;
         const radiusPx = Math.max(4, (brushSize - 0.3) * s);
         const cx = pointerClientX - rect.left;
@@ -3809,6 +4096,7 @@
         lastGridY = pointerGridY;
         const type = pointerButton === 2 ? EMPTY : selectedEl;
         paintCircle(pointerGridX, pointerGridY, type);
+        mpSend({ type: 'paint', isLine: false, x: pointerGridX, y: pointerGridY, el: type, brushSize, replaceMode });
         if (e.target.setPointerCapture) {
           try { e.target.setPointerCapture(e.pointerId); } catch (_) {}
         }
@@ -3819,9 +4107,17 @@
       function handlePointerMove(e) {
         pointerInCanvas = true;
         updatePointerGrid(e.clientX, e.clientY);
+        if (mpChannel) {
+          const nowT = performance.now();
+          if (nowT - lastCursorSent > 45) {
+            lastCursorSent = nowT;
+            mpSend({ type: 'cursor', x: pointerGridX, y: pointerGridY });
+          }
+        }
         if (!isDrawing) return;
         const type = pointerButton === 2 ? EMPTY : selectedEl;
         paintLine(lastGridX, lastGridY, pointerGridX, pointerGridY, type);
+        mpSend({ type: 'paint', isLine: true, x0: lastGridX, y0: lastGridY, x1: pointerGridX, y1: pointerGridY, el: type, brushSize, replaceMode });
         lastGridX = pointerGridX;
         lastGridY = pointerGridY;
       }
@@ -3862,6 +4158,81 @@
       const speedDropdown = document.getElementById('speedDropdown');
       const weatherBtn = document.getElementById('weatherBtn');
       const gfxBtn = document.getElementById('gfxBtn');
+      const mpBtn = document.getElementById('mpBtn');
+      const mpModal = document.getElementById('mpModal');
+      const mpCloseBtn = document.getElementById('mpCloseBtn');
+      const mpCreateBtn = document.getElementById('mpCreateBtn');
+      const mpJoinBtn = document.getElementById('mpJoinBtn');
+      const mpCodeInput = document.getElementById('mpCodeInput');
+      const mpErr = document.getElementById('mpErr');
+      const mpCopyBtn = document.getElementById('mpCopyBtn');
+      const mpLeaveBtn = document.getElementById('mpLeaveBtn');
+
+      mpBtn.addEventListener('click', () => {
+        mpErr.textContent = '';
+        mpModal.classList.add('open');
+        mpUpdateUI();
+        playClickSound();
+      });
+
+      mpCloseBtn.addEventListener('click', () => {
+        mpModal.classList.remove('open');
+        playClickSound();
+      });
+
+      mpModal.addEventListener('click', (e) => {
+        if (e.target === mpModal) mpModal.classList.remove('open');
+      });
+
+      mpCreateBtn.addEventListener('click', () => {
+        const code = String(Math.floor(1000 + Math.random() * 9000));
+        mpJoinRoom(code);
+      });
+
+      mpJoinBtn.addEventListener('click', () => {
+        const raw = (mpCodeInput.value || '').replace(/\D/g, '');
+        if (raw.length !== 4) {
+          mpErr.textContent = 'Введите ровно 4 цифры';
+          return;
+        }
+        mpErr.textContent = '';
+        mpJoinRoom(raw);
+      });
+
+      mpCodeInput.addEventListener('input', () => {
+        mpCodeInput.value = mpCodeInput.value.replace(/\D/g, '').slice(0, 4);
+      });
+
+      mpCopyBtn.addEventListener('click', () => {
+        if (!mpRoomCode) return;
+        const done = () => {
+          mpCopyBtn.textContent = '✓ Скопировано';
+          setTimeout(() => { mpCopyBtn.textContent = '📋 Копировать'; }, 1400);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(mpRoomCode).then(done).catch(() => {
+            try {
+              const ta = document.createElement('textarea');
+              ta.value = mpRoomCode;
+              document.body.appendChild(ta);
+              ta.select();
+              document.execCommand('copy');
+              document.body.removeChild(ta);
+            } catch (_) {}
+            done();
+          });
+        } else {
+          done();
+        }
+      });
+
+      mpLeaveBtn.addEventListener('click', () => {
+        mpLeaveRoom();
+        playClickSound();
+      });
+
+      window.addEventListener('beforeunload', () => mpLeaveRoom());
+
       const fpsUnlockBtn = document.getElementById('fpsUnlockBtn');
 
       fpsUnlockBtn.addEventListener('click', () => {
@@ -4030,6 +4401,7 @@
 
       clearBtn.addEventListener('click', () => {
         loadPreset('empty');
+        mpSend({ type: 'preset', name: 'empty' });
         playClickSound();
       });
 
@@ -4061,6 +4433,7 @@
       document.querySelectorAll('[data-preset]').forEach((btn) => {
         btn.addEventListener('click', () => {
           loadPreset(btn.dataset.preset);
+          mpSend({ type: 'preset', name: btn.dataset.preset });
           playClickSound();
         });
       });
