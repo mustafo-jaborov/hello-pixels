@@ -1,0 +1,3504 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hello Pixels — 2D Песочница</title>
+  <style>
+    :root {
+      --bg: #0a0e16;
+      --panel: #111827;
+      --panel-2: #182235;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #e5edf7;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.35);
+      --danger: #f87171;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", Arial, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Top bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: nowrap;
+      min-height: 46px;
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.01em;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #f59e0b, #ef4444);
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.7);
+      flex-shrink: 0;
+    }
+
+    .stats {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .top-actions::-webkit-scrollbar { display: none; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+    }
+    .btn:hover {
+      background: #22304a;
+      border-color: rgba(148, 163, 184, 0.35);
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--accent);
+      color: #e0f2fe;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+    }
+    .btn.danger:hover {
+      background: rgba(248, 113, 113, 0.18);
+      border-color: rgba(248, 113, 113, 0.5);
+      color: #fecaca;
+    }
+    .btn-icon {
+      padding: 0 8px;
+      min-width: 30px;
+    }
+
+    /* Main stage */
+    .workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      position: relative;
+    }
+
+    .canvas-wrap {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.06), transparent 60%),
+        #070a10;
+      overflow: hidden;
+    }
+
+    canvas#simCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    canvas#overlayCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .hint-toast {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+      font-size: 11px;
+      pointer-events: none;
+      backdrop-filter: blur(8px);
+      white-space: nowrap;
+      transition: opacity 0.4s ease;
+    }
+
+    /* Side / bottom palette */
+    .dock {
+      width: 268px;
+      flex-shrink: 0;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 10px;
+      gap: 12px;
+    }
+
+    .section-title {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .el-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .el-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 8px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: transform 0.08s ease, border-color 0.14s ease, background 0.14s ease;
+      text-align: left;
+      overflow: hidden;
+    }
+    .el-btn:hover {
+      background: #202d45;
+      border-color: rgba(148, 163, 184, 0.35);
+    }
+    .el-btn:active { transform: scale(0.97); }
+    .el-btn.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.15);
+      box-shadow: 0 0 0 1px var(--accent-glow) inset;
+    }
+
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 0 6px rgba(0, 0, 0, 0.35);
+    }
+
+    .el-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .control-box {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .slider-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .slider-label strong {
+      color: var(--text);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      height: 5px;
+      appearance: none;
+      background: #24324b;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 8px var(--accent-glow);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #0f172a;
+    }
+
+    .seg-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+    }
+    .seg-btn {
+      padding: 5px 4px;
+      font-size: 11px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .seg-btn:hover { color: var(--text); }
+    .seg-btn.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--accent);
+      color: #e0f2fe;
+      font-weight: 600;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .active-desc {
+      font-size: 11px;
+      line-height: 1.4;
+      color: #cbd5e1;
+      background: rgba(30, 41, 59, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      min-height: 44px;
+    }
+
+    /* Responsive layout for narrow screens / mobile */
+    @media (max-width: 820px) {
+      .workspace {
+        flex-direction: column;
+      }
+      .dock {
+        width: 100%;
+        height: 40%;
+        min-height: 200px;
+        border-left: none;
+        border-top: 1px solid var(--border);
+        padding: 8px 10px 12px;
+      }
+      .el-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .el-btn {
+        padding: 6px;
+        font-size: 11px;
+        gap: 5px;
+      }
+      .swatch {
+        width: 11px;
+        height: 11px;
+      }
+      .stats {
+        display: none;
+      }
+      .hint-toast {
+        display: none;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .el-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .preset-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    .speed-split {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .speed-split .btn-main {
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+      border-right: none;
+    }
+    .speed-split .btn-dots {
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+      padding: 0 6px;
+      min-width: 24px;
+    }
+    .speed-dropdown {
+      position: fixed;
+      top: 48px;
+      right: 12px;
+      z-index: 60;
+      display: none;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 8px;
+      background: var(--panel);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 10px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+      min-width: 156px;
+    }
+    .speed-dropdown.open {
+      display: grid;
+    }
+    .speed-opt {
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .speed-opt:hover {
+      background: #24334d;
+      border-color: rgba(148, 163, 184, 0.45);
+    }
+    .speed-opt.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent);
+      color: #e0f2fe;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>Hello Pixels</span>
+        <div class="stats">
+          <span id="fpsLabel">FPS: 60</span>
+          <span id="countLabel">Частиц: 0</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="pauseBtn" class="btn" title="Пауза / Продолжить (Пробел)">⏸ Пауза</button>
+        <button id="stepBtn" class="btn btn-icon" title="Один шаг симуляции">⏭</button>
+        <div class="speed-split">
+          <button id="speedBoostBtn" class="btn btn-main" title="Ускорить время">⏩ 2×</button>
+          <button id="speedMenuBtn" class="btn btn-dots" title="Выбрать множитель времени (2×–10×)">⋮</button>
+        </div>
+        <button id="replaceBtn" class="btn" title="Рисовать поверх других частиц">✎ Поверх</button>
+        <button id="vesselsBtn" class="btn active" title="Закон сообщающихся сосудов: выравнивание уровней жидкости">⚖ Сосуды</button>
+        <button id="soundBtn" class="btn btn-icon active" title="Звуковые эффекты">🔊</button>
+        <button id="clearBtn" class="btn danger" title="Очистить поле">✕ Очистить</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="simCanvas"></canvas>
+        <canvas id="overlayCanvas"></canvas>
+        <div class="hint-toast" id="hintToast">ЛКМ — рисовать · ПКМ — ластик · Колёсико — размер кисти · Пробел — пауза</div>
+      </div>
+
+      <aside class="dock">
+        <div class="active-desc" id="activeDesc">Песок — сыплется горками, тонет в воде и масле.</div>
+
+        <div>
+          <div class="section-title">
+            <span>Сыпучие</span>
+          </div>
+          <div class="el-grid" id="group-granular"></div>
+        </div>
+
+        <div>
+          <div class="section-title">
+            <span>Жидкости</span>
+          </div>
+          <div class="el-grid" id="group-liquid"></div>
+        </div>
+
+        <div>
+          <div class="section-title">
+            <span>Твёрдые</span>
+          </div>
+          <div class="el-grid" id="group-solid"></div>
+        </div>
+
+        <div>
+          <div class="section-title">
+            <span>Газы и энергия</span>
+          </div>
+          <div class="el-grid" id="group-gas"></div>
+        </div>
+
+        <div>
+          <div class="section-title">
+            <span>Электричество</span>
+          </div>
+          <div class="el-grid" id="group-electric"></div>
+        </div>
+
+        <div>
+          <div class="section-title">
+            <span>Живые существа</span>
+          </div>
+          <div class="el-grid" id="group-creature"></div>
+        </div>
+
+        <div id="inventorySection" style="display:none;">
+          <div class="section-title">
+            <span>Инвентарь</span>
+            <span id="invCountBadge" style="color:#fb923c;font-weight:700;">0</span>
+          </div>
+          <div class="el-grid" id="group-inventory">
+            <button class="el-btn" id="orangeToolBtn" data-el-id="94">
+              <span class="swatch" style="background:linear-gradient(135deg,#fb923c,#ea580c);border-radius:50%;"></span>
+              <span class="el-name">Апельсин (<span id="orangeQty">0</span>)</span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-title">
+            <span>Инструменты</span>
+          </div>
+          <div class="el-grid" id="group-tool"></div>
+        </div>
+
+        <div class="control-box">
+          <div class="slider-row">
+            <div class="slider-label">
+              <span>Размер кисти</span>
+              <strong id="brushVal">5</strong>
+            </div>
+            <input type="range" id="brushSlider" min="1" max="24" step="1" value="5" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-label">
+              <span>Ветер</span>
+              <strong id="windVal">0</strong>
+            </div>
+            <input type="range" id="windSlider" min="-3" max="3" step="1" value="0" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-label">
+              <span>Гравитация</span>
+              <strong id="gravLabel">Обычная</strong>
+            </div>
+            <div class="seg-group">
+              <button class="seg-btn active" data-grav="1">↓ Вниз</button>
+              <button class="seg-btn" data-grav="0">◎ Ноль</button>
+              <button class="seg-btn" data-grav="-1">↑ Вверх</button>
+            </div>
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-label">
+              <span>Скорость</span>
+              <strong id="speedVal">1×</strong>
+            </div>
+            <input type="range" id="speedSlider" min="1" max="3" step="1" value="1" />
+          </div>
+        </div>
+
+        <div>
+          <div class="section-title">
+            <span>Готовые сцены</span>
+          </div>
+          <div class="preset-grid">
+            <button class="btn" data-preset="world">⚡ Мир и схемы</button>
+            <button class="btn" data-preset="vessels">⚗ Сосуды</button>
+            <button class="btn" data-preset="volcano">🌋 Вулкан</button>
+            <button class="btn" data-preset="hourglass">⏳ Часы</button>
+            <button class="btn" data-preset="lab">🧪 Лаборатория</button>
+            <button class="btn" data-preset="forest">🌲 Лес</button>
+            <button class="btn" data-preset="fireworks">🎆 Салют</button>
+            <button class="btn" data-preset="empty">⬜ Пусто</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div class="speed-dropdown" id="speedDropdown" aria-label="Множитель скорости времени"></div>
+  <script>
+    (() => {
+      // Material IDs
+      const EMPTY = 0;
+      const SAND = 1;
+      const WATER = 2;
+      const STONE = 3;
+      const WOOD = 4;
+      const FIRE = 5;
+      const SMOKE = 6;
+      const OIL = 7;
+      const ACID = 8;
+      const LAVA = 9;
+      const STEAM = 10;
+      const ICE = 11;
+      const SNOW = 12;
+      const PLANT = 13;
+      const GUNPOWDER = 14;
+      const TNT = 15;
+      const METAL = 16;
+      const GLASS = 17;
+      const SPARK = 18;
+      const BATTERY = 19;
+      const WIRE = 20;
+      const SWITCH_OFF = 21;
+      const SWITCH_ON = 22;
+      const LAMP = 23;
+      const SOIL = 24;
+      const SEED = 25;
+      const ORANGE_TOOL = 94;
+      const DINO_TOOL = 95;
+      const ANT_TOOL = 96;
+      const HUMAN_TOOL = 97;
+      const CLICK_TOOL = 98;
+      const BOMB_TOOL = 99;
+
+      // Material definitions for UI & physics
+      const MATERIALS = [
+        { id: SAND, key: 'sand', name: 'Песок', group: 'granular', color: '#e6c27a', desc: 'Песок — сыплется горками, тонет в воде и масле.' },
+        { id: SNOW, key: 'snow', name: 'Снег', group: 'granular', color: '#e2e8f0', desc: 'Снег — лёгкий, кружится от ветра, тает рядом с теплом.' },
+        { id: GUNPOWDER, key: 'gunpowder', name: 'Порох', group: 'granular', color: '#4b5563', desc: 'Порох — сыпучий, ярко вспыхивает и взрывается от искры или огня.' },
+        { id: SOIL, key: 'soil', name: 'Земля', group: 'granular', color: '#6b4423', desc: 'Земля (почва) — сыплется горками. Посади в неё семена, и они вырастут!' },
+        { id: SEED, key: 'seed', name: 'Семена', group: 'granular', color: '#a3e635', desc: 'Семена — посади в Землю (почву), и через 5 минут реального времени они полностью вырастут!' },
+
+        { id: WATER, key: 'water', name: 'Вода', group: 'liquid', color: '#3b82f6', desc: 'Вода — растекается, тушит огонь, охлаждает лаву и кормит растения.' },
+        { id: OIL, key: 'oil', name: 'Масло', group: 'liquid', color: '#854d0e', desc: 'Масло — легче воды, всплывает наверх и легко загорается.' },
+        { id: ACID, key: 'acid', name: 'Кислота', group: 'liquid', color: '#84cc16', desc: 'Кислота — разъедает песок, камень, дерево и металл. Стекло держит.' },
+        { id: LAVA, key: 'lava', name: 'Лава', group: 'liquid', color: '#f97316', desc: 'Лава — вязкая и раскалённая. С водой превращается в камень и пар.' },
+
+        { id: STONE, key: 'stone', name: 'Камень', group: 'solid', color: '#64748b', desc: 'Камень — прочная неподвижная стена.' },
+        { id: WOOD, key: 'wood', name: 'Дерево', group: 'solid', color: '#92400e', desc: 'Дерево — строительный материал, медленно горит и дымит.' },
+        { id: METAL, key: 'metal', name: 'Металл', group: 'solid', color: '#94a3b8', desc: 'Металл — очень прочный, устойчив к огню и медленно поддаётся кислоте.' },
+        { id: GLASS, key: 'glass', name: 'Стекло', group: 'solid', color: '#67e8f9', desc: 'Стекло — прозрачная стенка, полностью устойчивая к кислоте.' },
+        { id: ICE, key: 'ice', name: 'Лёд', group: 'solid', color: '#bae6fd', desc: 'Лёд — тает от огня и лавы, постепенно охлаждает воду рядом.' },
+        { id: PLANT, key: 'plant', name: 'Растение', group: 'solid', color: '#22c55e', desc: 'Растение — растёт, когда касается воды, но легко сгорает.' },
+        { id: TNT, key: 'tnt', name: 'Динамит', group: 'solid', color: '#dc2626', desc: 'Динамит — детонирует цепной реакцией от огня, лавы или искр.' },
+
+        { id: FIRE, key: 'fire', name: 'Огонь', group: 'gas', color: '#ef4444', desc: 'Огонь — поднимается вверх, поджигает горючее и тает лёд.' },
+        { id: SMOKE, key: 'smoke', name: 'Дым', group: 'gas', color: '#475569', desc: 'Дым — лёгкий газ, поднимается и рассеивается.' },
+        { id: STEAM, key: 'steam', name: 'Пар', group: 'gas', color: '#cbd5e1', desc: 'Пар — поднимается вверх и со временем конденсируется в воду.' },
+        { id: SPARK, key: 'spark', name: 'Искра', group: 'gas', color: '#fde047', desc: 'Искра — короткий горячий разряд для поджигания пороха и динамита.' },
+
+        { id: EMPTY, key: 'eraser', name: 'Ластик', group: 'tool', color: '#0f172a', desc: 'Ластик — стирает частицы. Также работает правой кнопкой мыши.' },
+        { id: BATTERY, key: 'battery', name: 'Батарея', group: 'electric', color: '#06b6d4', desc: 'Батарея — постоянный источник тока. Подключи проводом к лампочке или выключателю.' },
+        { id: WIRE, key: 'wire', name: 'Провод', group: 'electric', color: '#b45309', desc: 'Провод — проводит ток от батареи (работает даже по диагонали).' },
+        { id: SWITCH_OFF, key: 'switch', name: 'Выключатель', group: 'electric', color: '#be123c', desc: 'Выключатель — нажми на него инструментом «Клик», чтобы включить или выключить цепь.' },
+        { id: LAMP, key: 'lamp', name: 'Лампочка', group: 'electric', color: '#facc15', desc: 'Лампочка — ярко загорается, когда к ней приходит ток.' },
+
+        { id: HUMAN_TOOL, key: 'human', name: 'Человечек', group: 'creature', color: '#f472b6', desc: 'Человечек — ходит, прыгает, плавает, убегает от огня и динозавров.' },
+        { id: ANT_TOOL, key: 'ant', name: 'Муравей', group: 'creature', color: '#a16207', desc: 'Муравей — быстро бегает, роет туннели в песке и снеге, ест растения и размножается.' },
+        { id: DINO_TOOL, key: 'dino', name: 'Динозавр', group: 'creature', color: '#16a34a', desc: 'Динозавр — крупный хищник, ест растения и охотится на человечков и муравьёв.' },
+
+        { id: CLICK_TOOL, key: 'click', name: 'Клик', group: 'tool', color: '#22c55e', desc: 'Клик — переключает выключатели (ВКЛ / ВЫКЛ) на схеме.' },
+        { id: BOMB_TOOL, key: 'bomb', name: 'Взрыв', group: 'tool', color: '#fb7185', desc: 'Взрыв — мгновенно создаёт ударную волну и огонь в точке клика.' }
+      ];
+
+      // Density for swapping
+      const DENSITY = new Float32Array(32);
+      DENSITY[EMPTY] = 0;
+      DENSITY[STEAM] = -0.3;
+      DENSITY[SMOKE] = -0.2;
+      DENSITY[FIRE] = -0.1;
+      DENSITY[SPARK] = 0.05;
+      DENSITY[OIL] = 0.7;
+      DENSITY[WATER] = 1.0;
+      DENSITY[ACID] = 1.15;
+      DENSITY[SNOW] = 1.2;
+      DENSITY[SAND] = 2.0;
+      DENSITY[GUNPOWDER] = 2.1;
+      DENSITY[LAVA] = 2.6;
+      DENSITY[STONE] = 10;
+      DENSITY[WOOD] = 10;
+      DENSITY[ICE] = 10;
+      DENSITY[PLANT] = 10;
+      DENSITY[TNT] = 10;
+      DENSITY[METAL] = 10;
+      DENSITY[GLASS] = 10;
+      DENSITY[BATTERY] = 10;
+      DENSITY[WIRE] = 10;
+      DENSITY[SWITCH_OFF] = 10;
+      DENSITY[SWITCH_ON] = 10;
+      DENSITY[LAMP] = 10;
+      DENSITY[SOIL] = 2.05;
+      DENSITY[SEED] = 1.4;
+
+      // Simulation grid dimensions (responsive aspect)
+      let W = 260;
+      let H = 160;
+      let cells = new Uint8Array(W * H);
+      let life = new Uint8Array(W * H);
+      let tint = new Uint8Array(W * H); // 0..255 subtle grain variation
+      let updated = new Uint8Array(W * H);
+      let bfsVisited = new Uint8Array(W * H);
+      let bfsQueue = new Int32Array(W * H);
+      let powered = new Uint8Array(W * H);
+      let creatures = [];
+      let explosions = [];
+      let sprouts = [];
+      let worldOranges = [];
+      let floatingTexts = [];
+      let orangeInventory = 0;
+      try {
+        const savedOranges = parseInt(localStorage.getItem('helloPixels_oranges') || '0', 10);
+        if (Number.isFinite(savedOranges) && savedOranges > 0) orangeInventory = savedOranges;
+      } catch (_) {}
+
+      function saveOrangeInventory() {
+        try {
+          localStorage.setItem('helloPixels_oranges', String(orangeInventory));
+        } catch (_) {}
+        updateInventoryUI();
+      }
+
+      function updateInventoryUI() {
+        const sec = document.getElementById('inventorySection');
+        const qty = document.getElementById('orangeQty');
+        const badge = document.getElementById('invCountBadge');
+        if (!sec || !qty || !badge) return;
+        qty.textContent = String(orangeInventory);
+        badge.textContent = String(orangeInventory);
+        sec.style.display = orangeInventory > 0 ? 'block' : 'none';
+        if (orangeInventory === 0 && selectedEl === ORANGE_TOOL) {
+          selectElement(SAND);
+        }
+      }
+
+      function spawnFloatingText(x, y, text, color = '#fef08a') {
+        if (floatingTexts.length > 24) floatingTexts.shift();
+        floatingTexts.push({ x, y, text, color, life: 1.0, vy: -0.28 });
+      }
+
+      function playCrunchSound() {
+        if (!soundEnabled) return;
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const len = Math.floor(ctx.sampleRate * 0.06);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.8) * 0.55;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1600 + Math.random() * 600, now);
+        bp.Q.value = 1.4;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.14, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(ctx.destination);
+        src.start(now);
+      }
+      const SPROUT_GROW_MS = 5 * 60 * 1000; // 5 real minutes
+      let shakeFrames = 0;
+      let shakePower = 0;
+      const HUMAN_COLORS = ['#f472b6', '#38bdf8', '#a78bfa', '#fb923c', '#4ade80', '#facc15'];
+
+      const simCanvas = document.getElementById('simCanvas');
+      const simCtx = simCanvas.getContext('2d', { alpha: false });
+      const overlayCanvas = document.getElementById('overlayCanvas');
+      const overlayCtx = overlayCanvas.getContext('2d');
+      const canvasWrap = document.getElementById('canvasWrap');
+
+      let imgData = null;
+      let pixels32 = null;
+
+      // Color helper (ABGR little-endian Uint32)
+      function packABGR(r, g, b, a = 255) {
+        return ((a & 255) << 24) | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255);
+      }
+
+      const BG_COLOR = packABGR(10, 14, 22);
+
+      // UI state
+      let selectedEl = SAND;
+      let brushSize = 5;
+      let wind = 0;
+      let gravity = 1; // 1 = down, 0 = zero-g, -1 = up
+      let simSpeed = 1;
+      let timeBoostActive = false;
+      let timeBoostFactor = 2;
+      let lastFrameTime = performance.now();
+      let paused = false;
+      let replaceMode = false;
+      let soundEnabled = true;
+      let communicatingVessels = true;
+      let activePreset = 'world';
+      let stepOnce = false;
+
+      // Pointer state
+      let isDrawing = false;
+      let pointerButton = 0;
+      let pointerGridX = -1;
+      let pointerGridY = -1;
+      let lastGridX = -1;
+      let lastGridY = -1;
+      let pointerClientX = -1;
+      let pointerClientY = -1;
+      let pointerInCanvas = false;
+
+      // Sound synth (Web Audio API)
+      let audioCtx = null;
+      let lastSoundTime = 0;
+      function ensureAudio() {
+        if (!soundEnabled) return null;
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          try {
+            audioCtx = new AC();
+          } catch (e) {
+            return null;
+          }
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playExplosionSound(strength = 1) {
+        if (!soundEnabled) return;
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        // Shorter throttle so chained explosions all punch through clearly
+        if (now - lastSoundTime < 0.025) return;
+        lastSoundTime = now;
+
+        const vol = Math.min(1.35, Math.max(0.6, strength));
+
+        // 1. Sub-bass chest thump (sine drop)
+        const sub = ctx.createOscillator();
+        const subGain = ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(125 + Math.random() * 20, now);
+        sub.frequency.exponentialRampToValueAtTime(28, now + 0.38 * vol);
+        subGain.gain.setValueAtTime(0.32 * vol, now);
+        subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42 * vol);
+        sub.connect(subGain);
+        subGain.connect(ctx.destination);
+        sub.start(now);
+        sub.stop(now + 0.45 * vol);
+
+        // 2. Crunchy punchy low-mid blast roar (filtered white noise + warm distortion curve)
+        const dur = 0.55 * vol;
+        const len = Math.floor(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const env = Math.pow(1 - i / len, 1.8);
+          const crackle = Math.random() < 0.02 ? 1.8 : 1.0;
+          data[i] = (Math.random() * 2 - 1) * env * crackle;
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = buf;
+
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(1800 + Math.random() * 500, now);
+        lp.frequency.exponentialRampToValueAtTime(140, now + dur);
+
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(0.28 * vol, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        noise.connect(lp);
+        lp.connect(nGain);
+        nGain.connect(ctx.destination);
+        noise.start(now);
+
+        // 3. Sharp initial snap / detonation crack (high-mid transient)
+        const snapLen = Math.floor(ctx.sampleRate * 0.07);
+        const snapBuf = ctx.createBuffer(1, snapLen, ctx.sampleRate);
+        const sData = snapBuf.getChannelData(0);
+        for (let i = 0; i < snapLen; i++) {
+          sData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / snapLen, 2.5);
+        }
+        const snap = ctx.createBufferSource();
+        snap.buffer = snapBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(950 + Math.random() * 350, now);
+        bp.Q.value = 1.2;
+        const sGain = ctx.createGain();
+        sGain.gain.setValueAtTime(0.22 * vol, now);
+        sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        snap.connect(bp);
+        bp.connect(sGain);
+        sGain.connect(ctx.destination);
+        snap.start(now);
+      }
+
+      function playFizzSound() {
+        if (!soundEnabled) return;
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        if (now - lastSoundTime < 0.09) return;
+        lastSoundTime = now;
+        const len = Math.floor(ctx.sampleRate * 0.05);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * 0.4;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 3200;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.025, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        src.connect(hp);
+        hp.connect(g);
+        g.connect(ctx.destination);
+        src.start(now);
+      }
+
+      function playClickSound() {
+        if (!soundEnabled) return;
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(280, now + 0.035);
+        gain.gain.setValueAtTime(0.03, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.04);
+      }
+
+      // Grid helpers
+      function inBounds(x, y) {
+        return x >= 0 && x < W && y >= 0 && y < H;
+      }
+
+      function setCell(x, y, type, forceLife = -1) {
+        if (!inBounds(x, y)) return;
+        const i = y * W + x;
+        cells[i] = type;
+        tint[i] = (Math.random() * 255) | 0;
+        if (forceLife >= 0) {
+          life[i] = forceLife;
+        } else if (type === FIRE) {
+          life[i] = 28 + ((Math.random() * 32) | 0);
+        } else if (type === SMOKE) {
+          life[i] = 70 + ((Math.random() * 60) | 0);
+        } else if (type === STEAM) {
+          life[i] = 110 + ((Math.random() * 90) | 0);
+        } else if (type === SPARK) {
+          life[i] = 10 + ((Math.random() * 14) | 0);
+        } else {
+          life[i] = 0;
+        }
+      }
+
+      function swapCells(i1, i2) {
+        const c = cells[i1]; cells[i1] = cells[i2]; cells[i2] = c;
+        const l = life[i1]; life[i1] = life[i2]; life[i2] = l;
+        const t = tint[i1]; tint[i1] = tint[i2]; tint[i2] = t;
+        updated[i1] = 1;
+        updated[i2] = 1;
+      }
+
+      function isFlammable(type) {
+        return type === WOOD || type === OIL || type === PLANT || type === GUNPOWDER || type === TNT;
+      }
+
+      function isLiquid(type) {
+        return type === WATER || type === OIL || type === ACID || type === LAVA;
+      }
+
+      function explode(cx, cy, radius, soundStrength = 1) {
+        const r2 = radius * radius;
+        const chainTNT = [];
+        for (let dy = -radius; dy <= radius; dy++) {
+          const y = cy + dy;
+          if (y < 0 || y >= H) continue;
+          for (let dx = -radius; dx <= radius; dx++) {
+            const x = cx + dx;
+            if (x < 0 || x >= W) continue;
+            const d2 = dx * dx + dy * dy;
+            if (d2 > r2) continue;
+            const i = y * W + x;
+            const t = cells[i];
+            if (t === METAL && d2 > r2 * 0.45 && Math.random() < 0.7) continue;
+            if (t === STONE && d2 > r2 * 0.65 && Math.random() < 0.55) continue;
+            if (t === GLASS && d2 > r2 * 0.7 && Math.random() < 0.4) continue;
+            if (t === TNT && !(dx === 0 && dy === 0)) {
+              chainTNT.push([x, y]);
+            }
+            const distRatio = Math.sqrt(d2) / Math.max(radius, 1);
+            if (Math.random() < 0.48 && distRatio < 0.82) {
+              setCell(x, y, FIRE, 28 + ((Math.random() * 38) | 0));
+            } else if (Math.random() < 0.38 && distRatio > 0.48) {
+              setCell(x, y, SMOKE, 85 + ((Math.random() * 75) | 0));
+            } else if (Math.random() < 0.22 && distRatio < 0.6) {
+              setCell(x, y, SPARK, 18 + ((Math.random() * 22) | 0));
+            } else {
+              setCell(x, y, EMPTY, 0);
+            }
+          }
+        }
+        // Animated realistic explosion VFX
+        const embers = [];
+        const emberCount = Math.min(34, Math.max(14, Math.floor(radius * 1.4)));
+        for (let e = 0; e < emberCount; e++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = (0.4 + Math.random() * 1.2) * (radius * 0.14);
+          embers.push({
+            x: cx,
+            y: cy,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 0.8,
+            life: 1.0,
+            decay: 0.02 + Math.random() * 0.028,
+            size: 1.5 + Math.random() * 2.5
+          });
+        }
+        if (explosions.length > 18) explosions.shift();
+        explosions.push({
+          x: cx,
+          y: cy,
+          maxR: radius * 1.9,
+          age: 0,
+          duration: 34,
+          embers
+        });
+        shakeFrames = Math.max(shakeFrames, Math.min(18, Math.floor(radius * 0.7)));
+        shakePower = Math.max(shakePower, Math.min(9, radius * 0.35));
+        // Hurt & knock back nearby creatures
+        for (let k = 0; k < creatures.length; k++) {
+          const cr = creatures[k];
+          const cdx = cr.x - cx;
+          const cdy = cr.y - cy;
+          const dist = Math.hypot(cdx, cdy);
+          if (dist < radius + 8) {
+            const f = Math.max(0.2, 1 - dist / (radius + 8));
+            cr.vx += (cdx / Math.max(1, dist)) * f * 2.4;
+            cr.vy -= f * 2.2;
+            cr.hp -= f * (cr.type === 'dino' ? 55 : 110);
+            cr.state = 'panic';
+            cr.panicTimer = 80;
+          }
+        }
+        playExplosionSound(soundStrength);
+        // Trigger a couple chained TNTs slightly offset
+        for (let k = 0; k < Math.min(chainTNT.length, 4); k++) {
+          const [tx, ty] = chainTNT[(Math.random() * chainTNT.length) | 0];
+          if (cells[ty * W + tx] === TNT) {
+            setCell(tx, ty, EMPTY, 0);
+            explode(tx, ty, Math.max(7, Math.floor(radius * 0.9)), 0.7);
+          }
+        }
+      }
+
+      // Draw brush stamp
+      function spawnCreature(type, x, y) {
+        if (!inBounds(Math.floor(x), Math.floor(y))) return;
+        if (creatures.length >= 120) creatures.shift();
+        const dir = Math.random() < 0.5 ? -1 : 1;
+        creatures.push({
+          type,
+          x: x,
+          y: y,
+          vx: 0,
+          vy: 0,
+          dir,
+          hp: type === 'dino' ? 180 : (type === 'human' ? 80 : 40),
+          maxHp: type === 'dino' ? 180 : (type === 'human' ? 80 : 40),
+          state: 'walk',
+          panicTimer: 0,
+          eatCooldown: 0,
+          anim: Math.random() * 10,
+          color: HUMAN_COLORS[(Math.random() * HUMAN_COLORS.length) | 0],
+          turnTimer: 40 + ((Math.random() * 80) | 0)
+        });
+      }
+
+      function toggleSwitchAt(cx, cy) {
+        // Search tiny 3x3 around click for easier UX
+        let foundIdx = -1;
+        for (let r = 0; r <= 3 && foundIdx < 0; r++) {
+          for (let dy = -r; dy <= r && foundIdx < 0; dy++) {
+            for (let dx = -r; dx <= r && foundIdx < 0; dx++) {
+              const x = cx + dx, y = cy + dy;
+              if (!inBounds(x, y)) continue;
+              const t = cells[y * W + x];
+              if (t === SWITCH_OFF || t === SWITCH_ON) {
+                foundIdx = y * W + x;
+              }
+            }
+          }
+        }
+        if (foundIdx < 0) return false;
+        const fromType = cells[foundIdx];
+        const toType = fromType === SWITCH_OFF ? SWITCH_ON : SWITCH_OFF;
+        bfsVisited.fill(0);
+        let qH = 0, qT = 0;
+        bfsQueue[qT++] = foundIdx;
+        bfsVisited[foundIdx] = 1;
+        while (qH < qT) {
+          const idx = bfsQueue[qH++];
+          cells[idx] = toType;
+          const x = idx % W, y = (idx - x) / W;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              const nx = x + dx, ny = y + dy;
+              if (!inBounds(nx, ny)) continue;
+              const ni = ny * W + nx;
+              if (!bfsVisited[ni] && cells[ni] === fromType) {
+                bfsVisited[ni] = 1;
+                bfsQueue[qT++] = ni;
+              }
+            }
+          }
+        }
+        playClickSound();
+        return true;
+      }
+
+      function tryPickOrangeAt(cx, cy) {
+        for (let i = worldOranges.length - 1; i >= 0; i--) {
+          const o = worldOranges[i];
+          if (o.state === 'held') continue;
+          const dx = o.x - cx;
+          const dy = o.y - cy;
+          if (dx * dx + dy * dy <= 7 * 7) {
+            // Pick hanging orange (or any orange clicked with CLICK_TOOL)
+            if (o.state === 'hanging' || selectedEl === CLICK_TOOL) {
+              worldOranges.splice(i, 1);
+              orangeInventory++;
+              saveOrangeInventory();
+              spawnFloatingText(o.x, o.y - 3, '+1 🍊', '#fb923c');
+              playClickSound();
+              return true;
+            }
+          }
+        }
+        return false;
+      }
+
+      function paintCircle(cx, cy, type) {
+        // Allow effortless picking of ripe hanging oranges on click!
+        if (type !== BOMB_TOOL && type !== EMPTY && type !== ORANGE_TOOL) {
+          if (tryPickOrangeAt(cx, cy)) return;
+        }
+        if (type === ORANGE_TOOL) {
+          if (orangeInventory <= 0) return;
+          orangeInventory--;
+          saveOrangeInventory();
+          worldOranges.push({
+            x: Math.max(3, Math.min(W - 4, cx)),
+            y: Math.max(3, Math.min(H - 4, cy)),
+            vx: 0,
+            vy: 0,
+            state: 'ground',
+            bitesLeft: 4,
+            maxBites: 4,
+            heldBy: null,
+            biteTimer: 0
+          });
+          playClickSound();
+          return;
+        }
+        if (type === BOMB_TOOL) {
+          explode(cx, cy, Math.max(18, brushSize * 2 + 12), 1.25);
+          return;
+        }
+        if (type === CLICK_TOOL) {
+          toggleSwitchAt(cx, cy);
+          return;
+        }
+        if (type === HUMAN_TOOL) {
+          spawnCreature('human', cx, cy);
+          playClickSound();
+          return;
+        }
+        if (type === ANT_TOOL) {
+          for (let k = 0; k < Math.min(3, Math.max(1, Math.floor(brushSize / 4))); k++) {
+            spawnCreature('ant', cx + (Math.random() - 0.5) * 3, cy + (Math.random() - 0.5) * 2);
+          }
+          playClickSound();
+          return;
+        }
+        if (type === DINO_TOOL) {
+          spawnCreature('dino', cx, cy);
+          playClickSound();
+          return;
+        }
+        const r = Math.max(0, brushSize - 1);
+        const r2 = r * r;
+        const isSparse = type === SAND || type === SNOW || type === GUNPOWDER || type === FIRE || type === SMOKE || type === STEAM || type === SPARK || type === WATER || type === OIL || type === ACID;
+        for (let dy = -r; dy <= r; dy++) {
+          const y = cy + dy;
+          if (y < 0 || y >= H) continue;
+          for (let dx = -r; dx <= r; dx++) {
+            const x = cx + dx;
+            if (x < 0 || x >= W) continue;
+            if (r > 0 && dx * dx + dy * dy > r2 + 0.5) continue;
+            if (isSparse && r > 1 && Math.random() < 0.28) continue;
+            const i = y * W + x;
+            if (type === EMPTY || replaceMode || cells[i] === EMPTY) {
+              setCell(x, y, type);
+            }
+          }
+        }
+      }
+
+      function paintLine(x0, y0, x1, y1, type) {
+        if (type === BOMB_TOOL || type === CLICK_TOOL || type === HUMAN_TOOL || type === DINO_TOOL || type === ANT_TOOL || type === ORANGE_TOOL) {
+          return;
+        }
+        let dx = Math.abs(x1 - x0);
+        let dy = Math.abs(y1 - y0);
+        let sx = x0 < x1 ? 1 : -1;
+        let sy = y0 < y1 ? 1 : -1;
+        let err = dx - dy;
+        while (true) {
+          paintCircle(x0, y0, type);
+          if (x0 === x1 && y0 === y1) break;
+          let e2 = 2 * err;
+          if (e2 > -dy) { err -= dy; x0 += sx; }
+          if (e2 < dx) { err += dx; y0 += sy; }
+        }
+      }
+
+      // Physics update step
+      let frameTick = 0;
+
+      function tryMoveOrSwap(x, y, nx, ny, maxDensity) {
+        if (!inBounds(nx, ny)) return false;
+        const i1 = y * W + x;
+        const i2 = ny * W + nx;
+        const target = cells[i2];
+        if (target === EMPTY) {
+          swapCells(i1, i2);
+          return true;
+        }
+        if (DENSITY[target] < maxDensity && !updated[i2]) {
+          swapCells(i1, i2);
+          return true;
+        }
+        return false;
+      }
+
+      function applyWind(x, y, prob) {
+        if (wind === 0) return false;
+        if (Math.random() > prob) return false;
+        const wx = x + (wind > 0 ? 1 : -1);
+        if (inBounds(wx, y) && cells[y * W + wx] === EMPTY) {
+          swapCells(y * W + x, y * W + wx);
+          return true;
+        }
+        return false;
+      }
+
+      // Law of communicating vessels (connected-component hydrostatic leveling)
+      function isHydroLiquid(t) {
+        return t === WATER || t === OIL || t === ACID;
+      }
+
+      function applyCommunicatingVessels() {
+        const gDir = gravity; // 1 = down, -1 = up
+        if (gDir === 0) return;
+
+        bfsVisited.fill(0);
+        const total = W * H;
+
+        for (let start = 0; start < total; start++) {
+          if (bfsVisited[start]) continue;
+          const liq = cells[start];
+          if (!isHydroLiquid(liq)) continue;
+
+          // 4-connected BFS for this liquid body
+          let qHead = 0;
+          let qTail = 0;
+          bfsQueue[qTail++] = start;
+          bfsVisited[start] = 1;
+
+          // Track highest liquid surface cells (src) and lowest empty cells above liquid (dst)
+          let bestSrcY = gDir === 1 ? H : -1;
+          let bestDstY = gDir === 1 ? -1 : H;
+          const srcCells = [];
+          const dstCells = [];
+
+          while (qHead < qTail) {
+            const idx = bfsQueue[qHead++];
+            const x = idx % W;
+            const y = (idx - x) / W;
+
+            // Check if this cell is exposed to empty space in the upward direction (-gDir)
+            const upY = y - gDir;
+            const upIn = upY >= 0 && upY < H;
+            const upEmpty = upIn && cells[upY * W + x] === EMPTY;
+
+            if (upEmpty) {
+              // Candidate destination (air right above the liquid surface)
+              const dstIdx = upY * W + x;
+              if (gDir === 1) {
+                if (upY > bestDstY) {
+                  bestDstY = upY;
+                  dstCells.length = 0;
+                  dstCells.push(dstIdx);
+                } else if (upY === bestDstY) {
+                  dstCells.push(dstIdx);
+                }
+              } else {
+                if (upY < bestDstY) {
+                  bestDstY = upY;
+                  dstCells.length = 0;
+                  dstCells.push(dstIdx);
+                } else if (upY === bestDstY) {
+                  dstCells.push(dstIdx);
+                }
+              }
+
+              // Candidate source (topmost exposed liquid cell)
+              if (gDir === 1) {
+                if (y < bestSrcY) {
+                  bestSrcY = y;
+                  srcCells.length = 0;
+                  srcCells.push(idx);
+                } else if (y === bestSrcY) {
+                  srcCells.push(idx);
+                }
+              } else {
+                if (y > bestSrcY) {
+                  bestSrcY = y;
+                  srcCells.length = 0;
+                  srcCells.push(idx);
+                } else if (y === bestSrcY) {
+                  srcCells.push(idx);
+                }
+              }
+            }
+
+            // Expand 4-connected neighbors of the exact same liquid
+            if (x > 0) {
+              const ni = idx - 1;
+              if (!bfsVisited[ni] && cells[ni] === liq) {
+                bfsVisited[ni] = 1;
+                bfsQueue[qTail++] = ni;
+              }
+            }
+            if (x + 1 < W) {
+              const ni = idx + 1;
+              if (!bfsVisited[ni] && cells[ni] === liq) {
+                bfsVisited[ni] = 1;
+                bfsQueue[qTail++] = ni;
+              }
+            }
+            if (y > 0) {
+              const ni = idx - W;
+              if (!bfsVisited[ni] && cells[ni] === liq) {
+                bfsVisited[ni] = 1;
+                bfsQueue[qTail++] = ni;
+              }
+            }
+            if (y + 1 < H) {
+              const ni = idx + W;
+              if (!bfsVisited[ni] && cells[ni] === liq) {
+                bfsVisited[ni] = 1;
+                bfsQueue[qTail++] = ni;
+              }
+            }
+          }
+
+          if (srcCells.length === 0 || dstCells.length === 0) continue;
+
+          // Height difference between highest liquid pixel and lowest open air above liquid
+          const diff = gDir === 1 ? (bestDstY - bestSrcY) : (bestSrcY - bestDstY);
+          // Require at least 2 px difference so flat surfaces stay completely calm
+          if (diff < 2) continue;
+
+          // Transfer multiple pixels per step proportional to height difference
+          const transfers = Math.min(
+            srcCells.length,
+            dstCells.length,
+            Math.max(1, Math.min(18, Math.floor(diff * 0.6)))
+          );
+
+          for (let k = 0; k < transfers; k++) {
+            const sPick = (Math.random() * srcCells.length) | 0;
+            const dPick = (Math.random() * dstCells.length) | 0;
+            const sIdx = srcCells[sPick];
+            const dIdx = dstCells[dPick];
+            // Remove picked items (swap-pop)
+            srcCells[sPick] = srcCells[srcCells.length - 1];
+            srcCells.pop();
+            dstCells[dPick] = dstCells[dstCells.length - 1];
+            dstCells.pop();
+
+            if (cells[sIdx] === liq && cells[dIdx] === EMPTY) {
+              cells[dIdx] = liq;
+              tint[dIdx] = tint[sIdx];
+              life[dIdx] = life[sIdx];
+              cells[sIdx] = EMPTY;
+              life[sIdx] = 0;
+              updated[dIdx] = 1;
+            }
+          }
+        }
+      }
+
+      function stepSimulation() {
+        updated.fill(0);
+        frameTick++;
+
+        const gDir = gravity; // 1, 0, -1
+        const startY = gDir >= 0 ? H - 1 : 0;
+        const endY = gDir >= 0 ? -1 : H;
+        const stepY = gDir >= 0 ? -1 : 1;
+
+        for (let y = startY; y !== endY; y += stepY) {
+          const leftToRight = ((frameTick + y) & 1) === 0;
+          for (let xi = 0; xi < W; xi++) {
+            const x = leftToRight ? xi : (W - 1 - xi);
+            const i = y * W + x;
+            if (updated[i]) continue;
+            const t = cells[i];
+            if (t === EMPTY || t === STONE || t === METAL || t === GLASS) continue;
+
+            // --- WOOD (static, only reacts if ignited) ---
+            if (t === WOOD) continue;
+
+            // --- TNT (static, reacts to heat) ---
+            if (t === TNT) continue;
+
+            // --- SOIL (Почва) ---
+            if (t === SOIL) {
+              if (gDir === 0) {
+                if (applyWind(x, y, 0.2 * Math.abs(wind))) continue;
+                continue;
+              }
+              const ny = y + gDir;
+              if (tryMoveOrSwap(x, y, x, ny, 1.5)) continue;
+              const dir = Math.random() < 0.5 ? -1 : 1;
+              if (tryMoveOrSwap(x, y, x + dir, ny, 1.5)) continue;
+              tryMoveOrSwap(x, y, x - dir, ny, 1.5);
+              continue;
+            }
+
+            // --- SEED (Семена: прорастают в Земле за 5 минут реального времени) ---
+            if (t === SEED) {
+              const belowY = y + (gDir || 1);
+              if (inBounds(x, belowY) && cells[belowY * W + x] === SOIL) {
+                // Plant into sprout tracker if not already too crowded nearby
+                let tooClose = false;
+                for (let k = 0; k < sprouts.length; k++) {
+                  const sp = sprouts[k];
+                  if (Math.abs(sp.x - x) < 5 && Math.abs(sp.y - y) < 5) {
+                    tooClose = true;
+                    break;
+                  }
+                }
+                if (!tooClose && sprouts.length < 40) {
+                  const kind = Math.random() < 0.5 ? 'tree' : (Math.random() < 0.5 ? 'flower' : 'bush');
+                  sprouts.push({
+                    x,
+                    y,
+                    plantedAt: Date.now(),
+                    growthMs: 0,
+                    grown: false,
+                    kind,
+                    color: ['#f472b6', '#fb923c', '#facc15', '#a78bfa', '#38bdf8'][(Math.random() * 5) | 0]
+                  });
+                  setCell(x, y, PLANT);
+                  continue;
+                }
+              }
+              if (gDir === 0) {
+                applyWind(x, y, 0.28 * Math.abs(wind));
+                continue;
+              }
+              if (applyWind(x, y, 0.14 * Math.abs(wind))) continue;
+              const ny = y + gDir;
+              if (tryMoveOrSwap(x, y, x, ny, 1.0)) continue;
+              const dir = Math.random() < 0.5 ? -1 : 1;
+              if (tryMoveOrSwap(x, y, x + dir, ny, 1.0)) continue;
+              tryMoveOrSwap(x, y, x - dir, ny, 1.0);
+              continue;
+            }
+
+            // --- SAND ---
+            if (t === SAND) {
+              if (gDir === 0) {
+                if (applyWind(x, y, 0.3 * Math.abs(wind))) continue;
+                if (Math.random() < 0.08) {
+                  const dx = (Math.random() < 0.5 ? -1 : 1);
+                  const dy = (Math.random() < 0.5 ? -1 : 1);
+                  tryMoveOrSwap(x, y, x + dx, y + dy, DENSITY[SAND] - 0.1);
+                }
+                continue;
+              }
+              if (applyWind(x, y, 0.08 * Math.abs(wind))) continue;
+              const ny = y + gDir;
+              if (tryMoveOrSwap(x, y, x, ny, 1.5)) continue;
+              const dir = Math.random() < 0.5 ? -1 : 1;
+              if (tryMoveOrSwap(x, y, x + dir, ny, 1.5)) continue;
+              tryMoveOrSwap(x, y, x - dir, ny, 1.5);
+              continue;
+            }
+
+            // --- SNOW ---
+            if (t === SNOW) {
+              if (gDir === 0) {
+                applyWind(x, y, 0.35 * Math.abs(wind));
+                continue;
+              }
+              if (applyWind(x, y, 0.22 * Math.abs(wind))) continue;
+              const ny = y + gDir;
+              // Drift slightly
+              if (Math.random() < 0.25) {
+                const drift = Math.random() < 0.5 ? -1 : 1;
+                if (tryMoveOrSwap(x, y, x + drift, ny, 0.5)) continue;
+              }
+              if (tryMoveOrSwap(x, y, x, ny, 0.5)) continue;
+              const dir = Math.random() < 0.5 ? -1 : 1;
+              if (tryMoveOrSwap(x, y, x + dir, ny, 0.5)) continue;
+              tryMoveOrSwap(x, y, x - dir, ny, 0.5);
+              continue;
+            }
+
+            // --- GUNPOWDER ---
+            if (t === GUNPOWDER) {
+              if (gDir === 0) {
+                applyWind(x, y, 0.25 * Math.abs(wind));
+                continue;
+              }
+              if (applyWind(x, y, 0.09 * Math.abs(wind))) continue;
+              const ny = y + gDir;
+              if (tryMoveOrSwap(x, y, x, ny, 1.5)) continue;
+              const dir = Math.random() < 0.5 ? -1 : 1;
+              if (tryMoveOrSwap(x, y, x + dir, ny, 1.5)) continue;
+              tryMoveOrSwap(x, y, x - dir, ny, 1.5);
+              continue;
+            }
+
+            // --- WATER ---
+            if (t === WATER) {
+              // Cool nearby lava or extinguish fire
+              if (gDir === 0) {
+                applyWind(x, y, 0.2 * Math.abs(wind));
+                continue;
+              }
+              if (applyWind(x, y, 0.04 * Math.abs(wind))) continue;
+              const ny = y + gDir;
+              if (tryMoveOrSwap(x, y, x, ny, 0.9)) continue;
+              const dir = Math.random() < 0.5 ? -1 : 1;
+              if (tryMoveOrSwap(x, y, x + dir, ny, 0.9)) continue;
+              if (tryMoveOrSwap(x, y, x - dir, ny, 0.9)) continue;
+              // Horizontal spread
+              const spread = 3;
+              for (let s = 1; s <= spread; s++) {
+                const nx = x + dir * s;
+                if (!inBounds(nx, y)) break;
+                const target = cells[y * W + nx];
+                if (target === EMPTY) {
+                  swapCells(i, y * W + nx);
+                  break;
+                } else if (target === OIL) {
+                  swapCells(i, y * W + nx);
+                  break;
+                } else if (target !== WATER) {
+                  break;
+                }
+              }
+              if (!updated[i]) {
+                for (let s = 1; s <= spread; s++) {
+                  const nx = x - dir * s;
+                  if (!inBounds(nx, y)) break;
+                  const target = cells[y * W + nx];
+                  if (target === EMPTY || target === OIL) {
+                    swapCells(i, y * W + nx);
+                    break;
+                  } else if (target !== WATER) {
+                    break;
+                  }
+                }
+              }
+              continue;
+            }
+
+            // --- OIL ---
+            if (t === OIL) {
+              if (gDir === 0) {
+                applyWind(x, y, 0.22 * Math.abs(wind));
+                continue;
+              }
+              const ny = y + gDir;
+              if (tryMoveOrSwap(x, y, x, ny, 0.1)) continue;
+              const dir = Math.random() < 0.5 ? -1 : 1;
+              if (tryMoveOrSwap(x, y, x + dir, ny, 0.1)) continue;
+              if (tryMoveOrSwap(x, y, x - dir, ny, 0.1)) continue;
+              if (tryMoveOrSwap(x, y, x + dir, y, 0.1)) continue;
+              tryMoveOrSwap(x, y, x - dir, y, 0.1);
+              continue;
+            }
+
+            // --- ACID ---
+            if (t === ACID) {
+              // Dissolve neighbors
+              const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+              let dissolved = false;
+              for (let d = 0; d < 4; d++) {
+                const nx = x + dirs[d][0];
+                const ny = y + dirs[d][1];
+                if (!inBounds(nx, ny)) continue;
+                const ni = ny * W + nx;
+                const nt = cells[ni];
+                if (nt !== EMPTY && nt !== ACID && nt !== GLASS && nt !== SMOKE && nt !== STEAM && nt !== FIRE && nt !== SPARK) {
+                  let chance = 0.08;
+                  if (nt === METAL) chance = 0.015;
+                  else if (nt === STONE) chance = 0.04;
+                  else if (nt === PLANT || nt === SNOW || nt === ICE) chance = 0.22;
+                  else if (nt === WATER) chance = 0.03;
+                  if (Math.random() < chance) {
+                    setCell(nx, ny, Math.random() < 0.35 ? SMOKE : EMPTY, 35);
+                    if (Math.random() < 0.7) {
+                      setCell(x, y, EMPTY, 0);
+                      dissolved = true;
+                    }
+                    playFizzSound();
+                    break;
+                  }
+                }
+              }
+              if (dissolved) continue;
+
+              if (gDir === 0) {
+                applyWind(x, y, 0.2 * Math.abs(wind));
+                continue;
+              }
+              const ny = y + gDir;
+              if (tryMoveOrSwap(x, y, x, ny, 1.05)) continue;
+              const dir = Math.random() < 0.5 ? -1 : 1;
+              if (tryMoveOrSwap(x, y, x + dir, ny, 1.05)) continue;
+              if (tryMoveOrSwap(x, y, x - dir, ny, 1.05)) continue;
+              if (tryMoveOrSwap(x, y, x + dir, y, 0.1)) continue;
+              tryMoveOrSwap(x, y, x - dir, y, 0.1);
+              continue;
+            }
+
+            // --- LAVA ---
+            if (t === LAVA) {
+              // React with neighbors
+              const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+              let turned = false;
+              for (let d = 0; d < 4; d++) {
+                const nx = x + dirs[d][0];
+                const ny = y + dirs[d][1];
+                if (!inBounds(nx, ny)) continue;
+                const ni = ny * W + nx;
+                const nt = cells[ni];
+                if (nt === WATER) {
+                  setCell(x, y, STONE);
+                  setCell(nx, ny, STEAM, 130);
+                  playFizzSound();
+                  turned = true;
+                  break;
+                } else if (nt === ICE || nt === SNOW) {
+                  setCell(nx, ny, Math.random() < 0.5 ? WATER : STEAM, 100);
+                  if (Math.random() < 0.25) {
+                    setCell(x, y, STONE);
+                    turned = true;
+                    break;
+                  }
+                } else if (isFlammable(nt)) {
+                  if (nt === TNT) {
+                    setCell(nx, ny, EMPTY);
+                    explode(nx, ny, 22, 1.25);
+                  } else if (nt === GUNPOWDER) {
+                    setCell(nx, ny, FIRE, 25);
+                    if (Math.random() < 0.3) explode(nx, ny, 10, 0.8);
+                  } else if (Math.random() < 0.35) {
+                    setCell(nx, ny, FIRE, 35 + ((Math.random() * 25) | 0));
+                  }
+                }
+              }
+              if (turned) continue;
+              if (Math.random() < 0.02 && inBounds(x, y - 1) && cells[(y - 1) * W + x] === EMPTY) {
+                setCell(x, y - 1, Math.random() < 0.5 ? FIRE : SMOKE, 26);
+              }
+              if (frameTick % 2 !== 0) continue; // viscous
+              if (gDir === 0) continue;
+              const ny = y + gDir;
+              if (tryMoveOrSwap(x, y, x, ny, 1.8)) continue;
+              const dir = Math.random() < 0.5 ? -1 : 1;
+              if (tryMoveOrSwap(x, y, x + dir, ny, 1.8)) continue;
+              if (tryMoveOrSwap(x, y, x - dir, ny, 1.8)) continue;
+              if (Math.random() < 0.45) {
+                if (!tryMoveOrSwap(x, y, x + dir, y, 0.1)) {
+                  tryMoveOrSwap(x, y, x - dir, y, 0.1);
+                }
+              }
+              continue;
+            }
+
+            // --- ICE ---
+            if (t === ICE) {
+              if (Math.random() < 0.008) {
+                const nx = x + ((Math.random() * 3) | 0) - 1;
+                const ny = y + ((Math.random() * 3) | 0) - 1;
+                if (inBounds(nx, ny) && cells[ny * W + nx] === WATER && Math.random() < 0.35) {
+                  setCell(nx, ny, ICE);
+                }
+              }
+              continue;
+            }
+
+            // --- PLANT ---
+            if (t === PLANT) {
+              if (Math.random() < 0.04) {
+                const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+                for (let d = 0; d < 4; d++) {
+                  const nx = x + dirs[d][0];
+                  const ny = y + dirs[d][1];
+                  if (inBounds(nx, ny) && cells[ny * W + nx] === WATER) {
+                    setCell(nx, ny, PLANT);
+                    // Grow slightly upward or sideways
+                    const gx = x + (((Math.random() * 3) | 0) - 1);
+                    const gy = y - (Math.random() < 0.75 ? 1 : 0);
+                    if (inBounds(gx, gy) && cells[gy * W + gx] === EMPTY && Math.random() < 0.45) {
+                      setCell(gx, gy, PLANT);
+                    }
+                    break;
+                  }
+                }
+              }
+              continue;
+            }
+
+            // --- FIRE ---
+            if (t === FIRE) {
+              if (life[i] <= 1) {
+                setCell(x, y, Math.random() < 0.4 ? SMOKE : EMPTY, 55 + ((Math.random() * 45) | 0));
+                continue;
+              }
+              life[i]--;
+
+              // Interact with neighbors
+              const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+              for (let d = 0; d < 4; d++) {
+                const nx = x + dirs[d][0];
+                const ny = y + dirs[d][1];
+                if (!inBounds(nx, ny)) continue;
+                const nt = cells[ny * W + nx];
+                if (nt === WATER) {
+                  setCell(x, y, STEAM, 110);
+                  setCell(nx, ny, Math.random() < 0.35 ? STEAM : EMPTY, 90);
+                  playFizzSound();
+                  break;
+                } else if (nt === ICE || nt === SNOW) {
+                  if (Math.random() < 0.14) setCell(nx, ny, WATER);
+                  if (Math.random() < 0.25) setCell(x, y, STEAM, 90);
+                } else if (nt === TNT) {
+                  setCell(nx, ny, EMPTY);
+                  explode(nx, ny, 24, 1.3);
+                  break;
+                } else if (nt === GUNPOWDER) {
+                  setCell(nx, ny, FIRE, 22);
+                  if (Math.random() < 0.35) explode(nx, ny, 10, 0.85);
+                } else if (nt === OIL && Math.random() < 0.45) {
+                  setCell(nx, ny, FIRE, 42 + ((Math.random() * 30) | 0));
+                } else if (nt === PLANT && Math.random() < 0.14) {
+                  setCell(nx, ny, FIRE, 34 + ((Math.random() * 24) | 0));
+                } else if (nt === WOOD && Math.random() < 0.03) {
+                  setCell(nx, ny, FIRE, 48 + ((Math.random() * 30) | 0));
+                }
+              }
+              if (cells[i] !== FIRE) continue;
+
+              if (applyWind(x, y, 0.32 * Math.abs(wind))) continue;
+              const rise = gDir === -1 ? 1 : -1;
+              const dx = ((Math.random() * 3) | 0) - 1;
+              if (inBounds(x + dx, y + rise) && cells[(y + rise) * W + (x + dx)] === EMPTY) {
+                swapCells(i, (y + rise) * W + (x + dx));
+              } else if (inBounds(x, y + rise) && cells[(y + rise) * W + x] === EMPTY) {
+                swapCells(i, (y + rise) * W + x);
+              }
+              continue;
+            }
+
+            // --- SPARK ---
+            if (t === SPARK) {
+              if (life[i] <= 1) {
+                setCell(x, y, EMPTY, 0);
+                continue;
+              }
+              life[i]--;
+              const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+              for (let d = 0; d < 4; d++) {
+                const nx = x + dirs[d][0];
+                const ny = y + dirs[d][1];
+                if (!inBounds(nx, ny)) continue;
+                const nt = cells[ny * W + nx];
+                if (nt === TNT) {
+                  setCell(nx, ny, EMPTY);
+                  explode(nx, ny, 24, 1.3);
+                  break;
+                } else if (nt === GUNPOWDER) {
+                  setCell(nx, ny, FIRE, 22);
+                  if (Math.random() < 0.4) explode(nx, ny, 10, 0.85);
+                } else if (nt === OIL || nt === PLANT) {
+                  setCell(nx, ny, FIRE, 36);
+                }
+              }
+              if (cells[i] !== SPARK) continue;
+              const dx = ((Math.random() * 3) | 0) - 1;
+              const dy = ((Math.random() * 3) | 0) - 1;
+              if (inBounds(x + dx, y + dy) && cells[(y + dy) * W + (x + dx)] === EMPTY) {
+                swapCells(i, (y + dy) * W + (x + dx));
+              }
+              continue;
+            }
+
+            // --- SMOKE & STEAM ---
+            if (t === SMOKE || t === STEAM) {
+              if (life[i] <= 1) {
+                if (t === STEAM && Math.random() < 0.32) {
+                  setCell(x, y, WATER);
+                } else {
+                  setCell(x, y, EMPTY, 0);
+                }
+                continue;
+              }
+              life[i]--;
+              if (applyWind(x, y, 0.42 * Math.abs(wind))) continue;
+              const rise = gDir === -1 ? 1 : -1;
+              const dx = ((Math.random() * 3) | 0) - 1;
+              if (inBounds(x + dx, y + rise) && cells[(y + rise) * W + (x + dx)] === EMPTY) {
+                swapCells(i, (y + rise) * W + (x + dx));
+              } else if (inBounds(x, y + rise) && cells[(y + rise) * W + x] === EMPTY) {
+                swapCells(i, (y + rise) * W + x);
+              } else if (Math.random() < 0.5) {
+                const sx = x + (Math.random() < 0.5 ? -1 : 1);
+                if (inBounds(sx, y) && cells[y * W + sx] === EMPTY) {
+                  swapCells(i, y * W + sx);
+                }
+              }
+              continue;
+            }
+          }
+        }
+
+        if (communicatingVessels && gravity !== 0) {
+          applyCommunicatingVessels();
+        }
+        updateElectricity();
+        updateSprouts();
+        updateOranges();
+        updateCreatures();
+      }
+
+      // Real-time 5-minute growth for planted seeds
+      function updateSprouts() {
+        for (let i = sprouts.length - 1; i >= 0; i--) {
+          const sp = sprouts[i];
+          if (!inBounds(sp.x, sp.y + 1)) {
+            sprouts.splice(i, 1);
+            continue;
+          }
+          // If the soil beneath was removed/exploded, remove sprout
+          if (cells[(sp.y + 1) * W + sp.x] !== SOIL) {
+            sprouts.splice(i, 1);
+            continue;
+          }
+          const elapsed = sp.growthMs || 0;
+          if (!sp.grown && elapsed >= SPROUT_GROW_MS) {
+            sp.grown = true;
+            // Spawn juicy collectible oranges on the grown plant!
+            const orangeCount = sp.kind === 'tree' ? 3 : 2;
+            for (let oc = 0; oc < orangeCount; oc++) {
+              const ox = sp.x + (Math.random() - 0.5) * (sp.kind === 'tree' ? 11 : 7);
+              const oy = sp.y - (sp.kind === 'tree' ? (12 + Math.random() * 8) : (4 + Math.random() * 4));
+              worldOranges.push({
+                x: Math.max(3, Math.min(W - 4, ox)),
+                y: Math.max(3, Math.min(H - 4, oy)),
+                vx: 0,
+                vy: 0,
+                state: 'hanging',
+                bitesLeft: 4,
+                maxBites: 4,
+                heldBy: null,
+                biteTimer: 0
+              });
+            }
+            spawnFloatingText(sp.x, sp.y - 16, '🍊 Созрело!', '#fb923c');
+            // Grow full tree / bush / flower directly on the simulation grid!
+            if (sp.kind === 'tree') {
+              const h = 14 + ((Math.random() * 8) | 0);
+              for (let y = sp.y; y >= sp.y - h; y--) {
+                if (inBounds(sp.x, y)) setCell(sp.x, y, WOOD);
+                if (inBounds(sp.x + 1, y) && y > sp.y - h + 3) setCell(sp.x + 1, y, WOOD);
+              }
+              for (let dy = -7; dy <= 2; dy++) {
+                for (let dx = -7; dx <= 8; dx++) {
+                  if (dx * dx + dy * dy <= 48 && Math.random() < 0.85) {
+                    const tx = sp.x + dx;
+                    const ty = sp.y - h + dy;
+                    if (inBounds(tx, ty) && cells[ty * W + tx] === EMPTY) setCell(tx, ty, PLANT);
+                  }
+                }
+              }
+            } else if (sp.kind === 'bush') {
+              for (let dy = -6; dy <= 0; dy++) {
+                for (let dx = -6; dx <= 6; dx++) {
+                  if (dx * dx + dy * dy <= 34 && Math.random() < 0.82) {
+                    const tx = sp.x + dx;
+                    const ty = sp.y + dy;
+                    if (inBounds(tx, ty) && cells[ty * W + tx] === EMPTY) setCell(tx, ty, PLANT);
+                  }
+                }
+              }
+            } else {
+              // Tall blooming flower stem
+              const h = 8 + ((Math.random() * 5) | 0);
+              for (let y = sp.y; y >= sp.y - h; y--) {
+                if (inBounds(sp.x, y)) setCell(sp.x, y, PLANT);
+              }
+            }
+          }
+        }
+      }
+
+      // Real-time electricity propagation (8-connected BFS from BATTERY cells)
+      function isConductor(t) {
+        return t === WIRE || t === SWITCH_ON || t === LAMP || t === METAL;
+      }
+
+      function updateElectricity() {
+        powered.fill(0);
+        let qHead = 0;
+        let qTail = 0;
+        const total = W * H;
+
+        for (let i = 0; i < total; i++) {
+          if (cells[i] === BATTERY) {
+            powered[i] = 1;
+            bfsQueue[qTail++] = i;
+          }
+        }
+        if (qTail === 0) return;
+
+        const detonate = [];
+        while (qHead < qTail) {
+          const idx = bfsQueue[qHead++];
+          const x = idx % W;
+          const y = (idx - x) / W;
+
+          for (let dy = -1; dy <= 1; dy++) {
+            const ny = y + dy;
+            if (ny < 0 || ny >= H) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              const nx = x + dx;
+              if (nx < 0 || nx >= W) continue;
+              const ni = ny * W + nx;
+              if (powered[ni]) continue;
+              const nt = cells[ni];
+              if (isConductor(nt)) {
+                powered[ni] = 1;
+                bfsQueue[qTail++] = ni;
+              } else if (nt === TNT) {
+                detonate.push([nx, ny]);
+              } else if (nt === GUNPOWDER && Math.random() < 0.35) {
+                setCell(nx, ny, FIRE, 22);
+              } else if (nt === OIL && Math.random() < 0.08) {
+                setCell(nx, ny, FIRE, 36);
+              } else if (nt === WATER && Math.random() < 0.008) {
+                if (inBounds(nx, ny - 1) && cells[(ny - 1) * W + nx] === EMPTY) {
+                  setCell(nx, ny - 1, SPARK, 10);
+                }
+              }
+            }
+          }
+        }
+
+        for (let k = 0; k < Math.min(detonate.length, 3); k++) {
+          const [tx, ty] = detonate[k];
+          if (cells[ty * W + tx] === TNT) {
+            setCell(tx, ty, EMPTY);
+            explode(tx, ty, 22, 1.25);
+          }
+        }
+      }
+
+      // Living creatures physics & AI
+      function isGroundCell(t) {
+        return t !== EMPTY && !isLiquid(t) && t !== FIRE && t !== SMOKE && t !== STEAM && t !== SPARK;
+      }
+
+      function updateOranges() {
+        const gDir = gravity === 0 ? 0 : (gravity > 0 ? 1 : -1);
+        for (let i = worldOranges.length - 1; i >= 0; i--) {
+          const o = worldOranges[i];
+          if (o.bitesLeft <= 0) {
+            if (o.heldBy) o.heldBy.holdingOrange = null;
+            worldOranges.splice(i, 1);
+            continue;
+          }
+          if (o.state === 'hanging') continue;
+          if (o.state === 'held') {
+            const h = o.heldBy;
+            if (!h || h.hp <= 0) {
+              o.state = 'ground';
+              o.heldBy = null;
+              continue;
+            }
+            // Position right in the human's hands
+            o.x = h.x + h.dir * 4.2;
+            o.y = h.y - 4.2;
+            o.biteTimer++;
+            if (o.biteTimer >= 42) {
+              o.biteTimer = 0;
+              const biteNum = o.maxBites - o.bitesLeft + 1;
+              o.bitesLeft--;
+              h.hp = Math.min(h.maxHp, h.hp + 15);
+              spawnFloatingText(h.x, h.y - 10, `Укус ${biteNum}!`, '#fb923c');
+              playCrunchSound();
+              if (o.bitesLeft <= 0) {
+                spawnFloatingText(h.x, h.y - 14, 'Вкусно! 😋', '#4ade80');
+                h.holdingOrange = null;
+                worldOranges.splice(i, 1);
+              }
+            }
+            continue;
+          }
+          // Ground physics
+          if (gDir !== 0) {
+            o.vy += gDir * 0.2;
+            o.vy = Math.max(-2.0, Math.min(2.4, o.vy));
+          } else {
+            o.vy *= 0.92;
+          }
+          const ny = o.y + o.vy;
+          const gx = Math.max(0, Math.min(W - 1, Math.round(o.x)));
+          const gy = Math.max(0, Math.min(H - 1, Math.round(ny)));
+          if (inBounds(gx, gy) && isGroundCell(cells[gy * W + gx])) {
+            o.vy = 0;
+            if (gDir > 0) o.y = Math.min(o.y, gy - 0.8);
+          } else {
+            o.y = ny;
+          }
+          o.x = Math.max(2, Math.min(W - 3, o.x));
+          o.y = Math.max(2, Math.min(H - 3, o.y));
+        }
+
+        // Update floating text popups
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.y += ft.vy;
+          ft.life -= 0.018;
+          if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+      }
+
+      function updateCreatures() {
+        const gDir = gravity === 0 ? 0 : (gravity > 0 ? 1 : -1);
+        for (let i = creatures.length - 1; i >= 0; i--) {
+          const c = creatures[i];
+          if (c.hp <= 0 || c.y < -10 || c.y > H + 10 || c.x < -10 || c.x > W + 10) {
+            // Brief puff on death
+            if (c.hp <= 0 && inBounds(Math.round(c.x), Math.round(c.y))) {
+              setCell(Math.round(c.x), Math.round(c.y), SMOKE, 40);
+            }
+            creatures.splice(i, 1);
+            continue;
+          }
+
+          if (c.eatCooldown > 0) c.eatCooldown--;
+          if (c.panicTimer > 0) {
+            c.panicTimer--;
+            if (c.panicTimer === 0) c.state = 'walk';
+          }
+
+          const gx = Math.max(0, Math.min(W - 1, Math.round(c.x)));
+          const gy = Math.max(0, Math.min(H - 1, Math.round(c.y)));
+          const here = cells[gy * W + gx];
+
+          // Environmental hazards
+          if (here === LAVA) c.hp -= 12;
+          else if (here === ACID) c.hp -= 6;
+          else if (here === FIRE) {
+            c.hp -= c.type === 'dino' ? 1.5 : 4;
+            c.state = 'panic';
+            c.panicTimer = 60;
+          }
+
+          // Check nearby threats (fire/lava/dino) & delicious oranges!
+          if (c.type === 'human') {
+            // If not holding an orange, run toward the nearest ground orange
+            if (!c.holdingOrange && c.state !== 'panic') {
+              let targetO = null;
+              let bestOD2 = 85 * 85;
+              for (let oi = 0; oi < worldOranges.length; oi++) {
+                const o = worldOranges[oi];
+                if (o.state !== 'ground') continue;
+                const d2 = (o.x - c.x) ** 2 + (o.y - c.y) ** 2;
+                if (d2 < bestOD2) {
+                  bestOD2 = d2;
+                  targetO = o;
+                }
+              }
+              if (targetO) {
+                c.dir = targetO.x >= c.x ? 1 : -1;
+                if (bestOD2 < 36) {
+                  targetO.state = 'held';
+                  targetO.heldBy = c;
+                  targetO.biteTimer = 18;
+                  c.holdingOrange = targetO;
+                  spawnFloatingText(c.x, c.y - 10, 'Нашёл! 🍊', '#fde047');
+                  playClickSound();
+                }
+              }
+            }
+            for (let dy = -4; dy <= 4; dy++) {
+              const ny = gy + dy;
+              if (ny < 0 || ny >= H) continue;
+              const nx = Math.max(0, Math.min(W - 1, gx + c.dir * 3));
+              const nt = cells[ny * W + nx];
+              if (nt === FIRE || nt === LAVA || nt === ACID) {
+                c.dir = -c.dir;
+                c.state = 'panic';
+                c.panicTimer = 45;
+                break;
+              }
+            }
+            // Flee from nearby dinosaur
+            for (let j = 0; j < creatures.length; j++) {
+              const o = creatures[j];
+              if (o.type === 'dino') {
+                const dx = c.x - o.x;
+                const dy = c.y - o.y;
+                if (dx * dx + dy * dy < 32 * 32) {
+                  c.dir = dx >= 0 ? 1 : -1;
+                  c.state = 'panic';
+                  c.panicTimer = 50;
+                  break;
+                }
+              }
+            }
+          }
+
+          // Dino AI: hunt nearby humans/ants & eat plants
+          if (c.type === 'dino') {
+            let nearest = null;
+            let bestD2 = 46 * 46;
+            for (let j = 0; j < creatures.length; j++) {
+              const o = creatures[j];
+              if (o.type === 'human' || o.type === 'ant') {
+                const d2 = (o.x - c.x) ** 2 + (o.y - c.y) ** 2;
+                if (d2 < bestD2) {
+                  bestD2 = d2;
+                  nearest = o;
+                }
+              }
+            }
+            if (nearest) {
+              c.dir = nearest.x >= c.x ? 1 : -1;
+              if (bestD2 < 24 && c.eatCooldown === 0) {
+                nearest.hp = 0;
+                c.hp = Math.min(c.maxHp, c.hp + 15);
+                c.eatCooldown = 28;
+                playClickSound();
+              }
+            }
+            // Nibble plant in front
+            const px = gx + c.dir * 2;
+            if (inBounds(px, gy) && cells[gy * W + px] === PLANT) {
+              setCell(px, gy, EMPTY);
+            } else if (inBounds(px, gy - 1) && cells[(gy - 1) * W + px] === PLANT) {
+              setCell(px, gy - 1, EMPTY);
+            }
+          }
+
+          // Ant AI: dig sand/snow & eat plants (can multiply!)
+          if (c.type === 'ant') {
+            const aheadX = gx + c.dir;
+            for (let dy = -1; dy <= 1; dy++) {
+              const ny = gy + dy;
+              if (!inBounds(aheadX, ny)) continue;
+              const nt = cells[ny * W + aheadX];
+              if ((nt === SAND || nt === SNOW) && Math.random() < 0.08) {
+                setCell(aheadX, ny, EMPTY);
+                break;
+              } else if (nt === PLANT && c.eatCooldown === 0 && Math.random() < 0.25) {
+                setCell(aheadX, ny, EMPTY);
+                c.eatCooldown = 50;
+                if (creatures.length < 95 && Math.random() < 0.45) {
+                  spawnCreature('ant', c.x, c.y - 1);
+                }
+                break;
+              }
+            }
+          }
+
+          // Random wander turns
+          c.turnTimer--;
+          if (c.turnTimer <= 0 && c.state !== 'panic') {
+            if (Math.random() < 0.45) c.dir = -c.dir;
+            c.turnTimer = 45 + ((Math.random() * 110) | 0);
+          }
+
+          // Gravity / swimming
+          const inWater = here === WATER || here === OIL;
+          if (gDir !== 0) {
+            if (inWater) {
+              c.vy += gDir * 0.03;
+              if (c.type === 'human' && Math.random() < 0.08) c.vy = -gDir * 0.55;
+            } else {
+              c.vy += gDir * 0.22;
+            }
+            c.vy = Math.max(-2.2, Math.min(2.6, c.vy));
+          } else {
+            c.vy *= 0.92;
+          }
+
+          // Horizontal speed
+          let baseSpeed = c.type === 'ant' ? 0.48 : (c.type === 'dino' ? 0.26 : 0.34);
+          if (c.state === 'panic') baseSpeed *= 1.6;
+          if (inWater) baseSpeed *= 0.6;
+          c.vx = c.vx * 0.72 + c.dir * baseSpeed * 0.28;
+
+          // Move horizontally & climb small slopes
+          const nextX = c.x + c.vx;
+          const nGX = Math.max(0, Math.min(W - 1, Math.round(nextX)));
+          if (nextX <= 2 || nextX >= W - 3) {
+            c.dir = -c.dir;
+            c.vx = -c.vx * 0.5;
+          } else {
+            const blocked = inBounds(nGX, gy) && isGroundCell(cells[gy * W + nGX]);
+            if (!blocked) {
+              c.x = nextX;
+            } else {
+              // Try climbing up to 3-4 pixels
+              const maxClimb = c.type === 'human' ? 3 : 4;
+              let climbed = false;
+              for (let step = 1; step <= maxClimb; step++) {
+                const cy2 = gy - step * (gDir || 1);
+                if (inBounds(nGX, cy2) && !isGroundCell(cells[cy2 * W + nGX])) {
+                  c.x = nextX;
+                  c.y = cy2;
+                  climbed = true;
+                  break;
+                }
+              }
+              if (!climbed) {
+                if (c.type === 'human' && Math.random() < 0.14) {
+                  c.vy = -(gDir || 1) * 1.45; // jump!
+                } else {
+                  c.dir = -c.dir;
+                  c.vx = 0;
+                }
+              }
+            }
+          }
+
+          // Move vertically
+          const nextY = c.y + c.vy;
+          const nGY = Math.max(0, Math.min(H - 1, Math.round(nextY)));
+          const groundCheckY = nGY + (gDir > 0 ? 0 : 0);
+          if (inBounds(Math.round(c.x), groundCheckY) && isGroundCell(cells[groundCheckY * W + Math.round(c.x)])) {
+            c.vy = 0;
+            // Push slightly out of floor
+            if (gDir > 0) c.y = Math.min(c.y, groundCheckY - 0.6);
+            else if (gDir < 0) c.y = Math.max(c.y, groundCheckY + 0.6);
+          } else {
+            c.y = nextY;
+          }
+
+          c.x = Math.max(2, Math.min(W - 3, c.x));
+          c.y = Math.max(2, Math.min(H - 3, c.y));
+          c.anim += Math.abs(c.vx) * 0.9 + 0.06;
+        }
+      }
+
+      // Render simulation to ImageData
+      function renderSimulation() {
+        let count = 0;
+        const tNow = frameTick;
+        for (let i = 0; i < cells.length; i++) {
+          const c = cells[i];
+          if (c === EMPTY) {
+            pixels32[i] = BG_COLOR;
+            continue;
+          }
+          count++;
+          const v = tint[i];
+          const s = (v & 31) - 15; // -15..16 subtle texture
+
+          switch (c) {
+            case SOIL: {
+              const dark = (v & 3) === 0 ? -12 : 0;
+              pixels32[i] = packABGR(
+                Math.max(0, 106 + dark + (s >> 1)),
+                Math.max(0, 68 + dark + (s >> 1)),
+                Math.max(0, 36 + (s >> 2))
+              );
+              break;
+            }
+            case SEED:
+              pixels32[i] = packABGR(164 + (s >> 1), 228 + (s >> 2), 54);
+              break;
+            case SAND:
+              pixels32[i] = packABGR(
+                Math.min(255, 224 + s),
+                Math.min(255, 186 + s),
+                Math.max(0, 108 + (s >> 1))
+              );
+              break;
+            case SNOW:
+              pixels32[i] = packABGR(226 + (s >> 1), 234 + (s >> 1), 245 + (s >> 2));
+              break;
+            case GUNPOWDER:
+              pixels32[i] = packABGR(68 + (s >> 1), 72 + (s >> 1), 82 + (s >> 1));
+              break;
+            case WATER: {
+              const wave = ((i + tNow) & 15) === 0 ? 18 : 0;
+              pixels32[i] = packABGR(42 + (s >> 2) + wave, 125 + (s >> 1) + wave, Math.min(255, 236 + wave));
+              break;
+            }
+            case OIL:
+              pixels32[i] = packABGR(112 + (s >> 1), 66 + (s >> 1), 18 + (s >> 2));
+              break;
+            case ACID: {
+              const pulse = Math.sin((tNow + v) * 0.12) * 18;
+              pixels32[i] = packABGR(
+                Math.max(0, Math.min(255, 128 + pulse)),
+                Math.max(0, Math.min(255, 225 + (s >> 1))),
+                32
+              );
+              break;
+            }
+            case LAVA: {
+              const glow = Math.sin((tNow + v) * 0.08) * 28;
+              pixels32[i] = packABGR(
+                Math.min(255, 240 + (s >> 1)),
+                Math.max(40, Math.min(210, 96 + glow + s)),
+                Math.max(0, 14 + (glow > 12 ? 30 : 0))
+              );
+              break;
+            }
+            case STONE:
+              pixels32[i] = packABGR(102 + s, 114 + s, 130 + s);
+              break;
+            case WOOD: {
+              const grain = ((i % W) & 3) === 0 ? -10 : 0;
+              pixels32[i] = packABGR(136 + grain + (s >> 1), 78 + grain + (s >> 1), 36 + (s >> 2));
+              break;
+            }
+            case METAL:
+              pixels32[i] = packABGR(148 + (s >> 1), 163 + (s >> 1), 184 + (s >> 1));
+              break;
+            case GLASS:
+              pixels32[i] = packABGR(112 + (s >> 2), 214 + (s >> 2), 238);
+              break;
+            case ICE:
+              pixels32[i] = packABGR(174 + (s >> 1), 224 + (s >> 2), 252);
+              break;
+            case PLANT:
+              pixels32[i] = packABGR(36 + (s >> 1), 178 + s, 68 + (s >> 1));
+              break;
+            case TNT: {
+              const stripe = ((Math.floor(i / W) & 3) === 0) ? 35 : 0;
+              pixels32[i] = packABGR(218 + (stripe >> 1), 46 + stripe, 46 + stripe);
+              break;
+            }
+            case FIRE: {
+              const l = life[i];
+              if (l > 35) {
+                pixels32[i] = packABGR(255, 232, 96);
+              } else if (l > 16) {
+                pixels32[i] = packABGR(252, 132, 28);
+              } else {
+                pixels32[i] = packABGR(215, 52, 24);
+              }
+              break;
+            }
+            case SPARK:
+              pixels32[i] = packABGR(255, 248, 128);
+              break;
+            case SMOKE: {
+              const shade = 65 + Math.min(45, life[i] >> 1);
+              pixels32[i] = packABGR(shade, shade + 4, shade + 10);
+              break;
+            }
+            case STEAM: {
+              const shade = 165 + Math.min(55, life[i] >> 2);
+              pixels32[i] = packABGR(shade, shade + 6, Math.min(255, shade + 14));
+              break;
+            }
+            case BATTERY: {
+              const pulse = Math.sin(tNow * 0.14 + v * 0.05) * 20;
+              pixels32[i] = packABGR(14, Math.min(255, 195 + pulse), Math.min(255, 232 + pulse));
+              break;
+            }
+            case WIRE:
+              if (powered[i]) {
+                const spark = ((i + tNow) & 7) === 0 ? 35 : 0;
+                pixels32[i] = packABGR(Math.min(255, 248 + spark), Math.min(255, 212 + spark), 48);
+              } else {
+                pixels32[i] = packABGR(138 + (s >> 1), 66 + (s >> 1), 24);
+              }
+              break;
+            case SWITCH_OFF:
+              pixels32[i] = packABGR(175 + (s >> 1), 28, 52);
+              break;
+            case SWITCH_ON:
+              pixels32[i] = packABGR(34, 212 + (s >> 1), 98);
+              break;
+            case LAMP:
+              if (powered[i]) {
+                pixels32[i] = packABGR(255, 248, 152);
+              } else {
+                pixels32[i] = packABGR(72 + (s >> 1), 78 + (s >> 1), 88 + (s >> 1));
+              }
+              break;
+            default:
+              pixels32[i] = BG_COLOR;
+          }
+        }
+
+        simCtx.putImageData(imgData, 0, 0);
+        return count;
+      }
+
+      // Draw circular brush cursor on overlay canvas
+      function renderOverlay() {
+        const rect = canvasWrap.getBoundingClientRect();
+        if (overlayCanvas.width !== Math.round(rect.width) || overlayCanvas.height !== Math.round(rect.height)) {
+          overlayCanvas.width = Math.round(rect.width);
+          overlayCanvas.height = Math.round(rect.height);
+        }
+        overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+        const scaleX = overlayCanvas.width / W;
+        const scaleY = overlayCanvas.height / H;
+        const s = (scaleX + scaleY) * 0.5;
+
+        // Soft glowing halos for powered lamps (sampled lightly for speed)
+        overlayCtx.save();
+        for (let y = 0; y < H; y += 3) {
+          const row = y * W;
+          for (let x = 0; x < W; x += 3) {
+            const idx = row + x;
+            if (cells[idx] === LAMP && powered[idx]) {
+              const px = x * scaleX;
+              const py = y * scaleY;
+              const r = 12 * s;
+              const grad = overlayCtx.createRadialGradient(px, py, 1, px, py, r);
+              grad.addColorStop(0, 'rgba(255, 245, 140, 0.36)');
+              grad.addColorStop(1, 'rgba(255, 200, 40, 0)');
+              overlayCtx.fillStyle = grad;
+              overlayCtx.beginPath();
+              overlayCtx.arc(px, py, r, 0, Math.PI * 2);
+              overlayCtx.fill();
+            }
+          }
+        }
+        overlayCtx.restore();
+
+        // Draw planted seeds growing in real time (5 minutes)
+        for (let i = 0; i < sprouts.length; i++) {
+          const sp = sprouts[i];
+          const spElapsed = sp.growthMs || 0;
+          const progress = Math.min(1, spElapsed / SPROUT_GROW_MS);
+          const px = sp.x * scaleX;
+          const py = sp.y * scaleY;
+          const u = Math.max(2.0, s * 0.72);
+          overlayCtx.save();
+          if (!sp.grown) {
+            // Growing visual stem + leaves
+            const stemH = u * (1.2 + progress * 5.2);
+            overlayCtx.strokeStyle = '#22c55e';
+            overlayCtx.lineWidth = Math.max(1.5, u * 0.45);
+            overlayCtx.beginPath();
+            overlayCtx.moveTo(px, py);
+            overlayCtx.lineTo(px, py - stemH);
+            overlayCtx.stroke();
+            if (progress > 0.12) {
+              const leafR = u * (0.5 + progress * 1.1);
+              overlayCtx.fillStyle = '#4ade80';
+              overlayCtx.beginPath();
+              overlayCtx.ellipse(px - leafR, py - stemH * 0.65, leafR, leafR * 0.55, -0.5, 0, Math.PI * 2);
+              overlayCtx.ellipse(px + leafR, py - stemH * 0.85, leafR, leafR * 0.55, 0.5, 0, Math.PI * 2);
+              overlayCtx.fill();
+            }
+            if (progress > 0.65) {
+              overlayCtx.fillStyle = sp.color;
+              overlayCtx.beginPath();
+              overlayCtx.arc(px, py - stemH, u * (0.7 + (progress - 0.65) * 1.8), 0, Math.PI * 2);
+              overlayCtx.fill();
+            }
+            // Subtle real-time progress bar & remaining mm:ss above sprout
+            const remSec = Math.max(0, Math.ceil((SPROUT_GROW_MS - spElapsed) / 1000));
+            const mm = Math.floor(remSec / 60);
+            const ss = String(remSec % 60).padStart(2, '0');
+            const bw = 28;
+            const by = py - stemH - 12;
+            overlayCtx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+            overlayCtx.fillRect(px - bw / 2, by, bw, 3);
+            overlayCtx.fillStyle = '#4ade80';
+            overlayCtx.fillRect(px - bw / 2, by, bw * progress, 3);
+            overlayCtx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+            overlayCtx.font = '9px sans-serif';
+            overlayCtx.textAlign = 'center';
+            overlayCtx.fillText(`${mm}:${ss}`, px, by - 2);
+          } else if (sp.kind === 'flower') {
+            // Blooming flower cap on grown stem
+            overlayCtx.fillStyle = sp.color;
+            overlayCtx.beginPath();
+            overlayCtx.arc(px, py - u * 7.5, u * 1.9, 0, Math.PI * 2);
+            overlayCtx.fill();
+            overlayCtx.fillStyle = '#fef08a';
+            overlayCtx.beginPath();
+            overlayCtx.arc(px, py - u * 7.5, u * 0.75, 0, Math.PI * 2);
+            overlayCtx.fill();
+          }
+          overlayCtx.restore();
+        }
+
+        // Draw oranges (hanging, ground, held — shrinking bite by bite!)
+        for (let i = 0; i < worldOranges.length; i++) {
+          const o = worldOranges[i];
+          const ox = o.x * scaleX;
+          const oy = o.y * scaleY;
+          const ratio = o.bitesLeft / o.maxBites;
+          const r = Math.max(4.0, s * 1.65 * (0.45 + 0.55 * ratio));
+          overlayCtx.save();
+          // Subtle glow for ripe hanging oranges so player spots them!
+          if (o.state === 'hanging') {
+            overlayCtx.fillStyle = 'rgba(251, 146, 60, 0.25)';
+            overlayCtx.beginPath();
+            overlayCtx.arc(ox, oy, r * 1.75, 0, Math.PI * 2);
+            overlayCtx.fill();
+          }
+          // Orange body
+          overlayCtx.fillStyle = '#f97316';
+          overlayCtx.beginPath();
+          overlayCtx.arc(ox, oy, r, 0, Math.PI * 2);
+          overlayCtx.fill();
+          // Highlight
+          overlayCtx.fillStyle = '#fdba74';
+          overlayCtx.beginPath();
+          overlayCtx.arc(ox - r * 0.3, oy - r * 0.3, r * 0.28, 0, Math.PI * 2);
+          overlayCtx.fill();
+          // Bite notch visual when partially eaten
+          if (o.bitesLeft < o.maxBites) {
+            overlayCtx.fillStyle = '#0a0e16';
+            overlayCtx.beginPath();
+            overlayCtx.arc(ox + r * 0.65, oy - r * 0.15, r * 0.48, 0, Math.PI * 2);
+            overlayCtx.fill();
+          }
+          // Cute little green leaf
+          overlayCtx.fillStyle = '#22c55e';
+          overlayCtx.beginPath();
+          overlayCtx.ellipse(ox + 1.5, oy - r, r * 0.45, r * 0.25, -0.5, 0, Math.PI * 2);
+          overlayCtx.fill();
+          overlayCtx.restore();
+        }
+
+        // Draw floating texts (+1 orange, Укус 1!, etc.)
+        for (let i = 0; i < floatingTexts.length; i++) {
+          const ft = floatingTexts[i];
+          overlayCtx.save();
+          overlayCtx.globalAlpha = Math.max(0, Math.min(1, ft.life));
+          overlayCtx.font = 'bold 11px sans-serif';
+          overlayCtx.textAlign = 'center';
+          overlayCtx.fillStyle = ft.color;
+          overlayCtx.fillText(ft.text, ft.x * scaleX, ft.y * scaleY);
+          overlayCtx.restore();
+        }
+
+        // Draw living creatures
+        for (let i = 0; i < creatures.length; i++) {
+          const c = creatures[i];
+          const px = c.x * scaleX;
+          const py = c.y * scaleY;
+          const swing = Math.sin(c.anim * 2.2) * 2.5 * (s / 3.5);
+
+          overlayCtx.save();
+          overlayCtx.translate(px, py);
+          overlayCtx.scale(c.dir, 1);
+
+          if (c.type === 'human') {
+            const u = Math.max(4.6, s * 1.58);
+            // Legs
+            overlayCtx.strokeStyle = '#cbd5e1';
+            overlayCtx.lineWidth = Math.max(1.5, u * 0.5);
+            overlayCtx.lineCap = 'round';
+            overlayCtx.beginPath();
+            overlayCtx.moveTo(0, -u * 1.4);
+            overlayCtx.lineTo(-swing, 0);
+            overlayCtx.moveTo(0, -u * 1.4);
+            overlayCtx.lineTo(swing, 0);
+            overlayCtx.stroke();
+            // Torso
+            overlayCtx.fillStyle = c.color;
+            overlayCtx.fillRect(-u * 0.7, -u * 3.2, u * 1.4, u * 2.0);
+            // Head
+            overlayCtx.fillStyle = '#fde68a';
+            overlayCtx.beginPath();
+            overlayCtx.arc(0, -u * 4.1, u * 0.9, 0, Math.PI * 2);
+            overlayCtx.fill();
+            // Eye
+            overlayCtx.fillStyle = '#0f172a';
+            overlayCtx.fillRect(u * 0.25, -u * 4.35, u * 0.32, u * 0.32);
+          } else if (c.type === 'ant') {
+            const u = Math.max(1.4, s * 0.48);
+            overlayCtx.fillStyle = '#78350f';
+            overlayCtx.beginPath();
+            overlayCtx.ellipse(-u * 1.3, -u * 0.6, u * 1.0, u * 0.7, 0, 0, Math.PI * 2);
+            overlayCtx.ellipse(0, -u * 0.6, u * 0.7, u * 0.55, 0, 0, Math.PI * 2);
+            overlayCtx.ellipse(u * 1.1, -u * 0.7, u * 0.75, u * 0.65, 0, 0, Math.PI * 2);
+            overlayCtx.fill();
+            // Legs
+            overlayCtx.strokeStyle = '#451a03';
+            overlayCtx.lineWidth = 1;
+            overlayCtx.beginPath();
+            overlayCtx.moveTo(-u, -u * 0.5); overlayCtx.lineTo(-u - swing * 0.5, u * 0.2);
+            overlayCtx.moveTo(0, -u * 0.5); overlayCtx.lineTo(swing * 0.5, u * 0.2);
+            overlayCtx.moveTo(u, -u * 0.5); overlayCtx.lineTo(u - swing * 0.5, u * 0.2);
+            overlayCtx.stroke();
+          } else if (c.type === 'dino') {
+            const u = Math.max(6.2, s * 2.08);
+            // Tail
+            overlayCtx.fillStyle = '#15803d';
+            overlayCtx.beginPath();
+            overlayCtx.moveTo(-u * 1.2, -u * 1.8);
+            overlayCtx.lineTo(-u * 4.0, -u * 2.4 + Math.sin(c.anim) * 1.5);
+            overlayCtx.lineTo(-u * 1.2, -u * 0.9);
+            overlayCtx.closePath();
+            overlayCtx.fill();
+            // Back leg
+            overlayCtx.fillStyle = '#166534';
+            overlayCtx.fillRect(-u * 0.9 - swing * 0.7, -u * 1.4, u * 0.85, u * 1.4);
+            // Body
+            overlayCtx.fillStyle = '#22c55e';
+            overlayCtx.fillRect(-u * 1.4, -u * 3.1, u * 2.8, u * 2.1);
+            // Front leg
+            overlayCtx.fillStyle = '#15803d';
+            overlayCtx.fillRect(u * 0.2 + swing * 0.7, -u * 1.4, u * 0.85, u * 1.4);
+            // Neck & Head
+            overlayCtx.fillStyle = '#22c55e';
+            overlayCtx.fillRect(u * 0.6, -u * 5.2, u * 1.3, u * 2.3);
+            overlayCtx.fillRect(u * 0.6, -u * 5.4, u * 2.8, u * 1.5);
+            // Jaw
+            overlayCtx.fillStyle = '#4ade80';
+            overlayCtx.fillRect(u * 1.3, -u * 4.0, u * 2.0, u * 0.45);
+            // Eye
+            overlayCtx.fillStyle = '#fef08a';
+            overlayCtx.fillRect(u * 1.9, -u * 5.1, u * 0.55, u * 0.55);
+            overlayCtx.fillStyle = '#0f172a';
+            overlayCtx.fillRect(u * 2.15, -u * 5.0, u * 0.28, u * 0.35);
+          }
+          overlayCtx.restore();
+        }
+
+        // Animated explosion shockwaves, fireballs & flying embers
+        for (let i = explosions.length - 1; i >= 0; i--) {
+          const ex = explosions[i];
+          const t = ex.age / ex.duration;
+          if (t >= 1) {
+            explosions.splice(i, 1);
+            continue;
+          }
+          const px = ex.x * scaleX;
+          const py = ex.y * scaleY;
+          const maxPx = ex.maxR * s;
+          const easeOut = 1 - Math.pow(1 - t, 3);
+          const rWave = maxPx * (0.18 + easeOut * 0.95);
+
+          overlayCtx.save();
+          // Expanding billowing fireball
+          const fbR = maxPx * (0.28 + easeOut * 0.55);
+          const fbAlpha = Math.max(0, (1 - t) * 0.82);
+          const fbGrad = overlayCtx.createRadialGradient(px, py, fbR * 0.08, px, py, fbR);
+          if (t < 0.25) {
+            fbGrad.addColorStop(0, `rgba(255, 255, 240, ${fbAlpha})`);
+            fbGrad.addColorStop(0.35, `rgba(255, 210, 80, ${fbAlpha * 0.92})`);
+            fbGrad.addColorStop(0.75, `rgba(249, 115, 22, ${fbAlpha * 0.55})`);
+            fbGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+          } else {
+            fbGrad.addColorStop(0, `rgba(255, 190, 70, ${fbAlpha * 0.7})`);
+            fbGrad.addColorStop(0.45, `rgba(234, 88, 12, ${fbAlpha * 0.55})`);
+            fbGrad.addColorStop(0.8, `rgba(71, 85, 105, ${fbAlpha * 0.45})`);
+            fbGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+          }
+          overlayCtx.fillStyle = fbGrad;
+          overlayCtx.beginPath();
+          overlayCtx.arc(px, py, fbR, 0, Math.PI * 2);
+          overlayCtx.fill();
+
+          // Crisp shockwave ring
+          const ringAlpha = Math.max(0, (1 - t) * 0.85);
+          overlayCtx.strokeStyle = t < 0.2 ? `rgba(255, 255, 255, ${ringAlpha})` : `rgba(251, 191, 36, ${ringAlpha * 0.7})`;
+          overlayCtx.lineWidth = Math.max(1.2, (1 - t) * 6.5);
+          overlayCtx.beginPath();
+          overlayCtx.arc(px, py, rWave, 0, Math.PI * 2);
+          overlayCtx.stroke();
+
+          // Flying embers
+          for (let e = 0; e < ex.embers.length; e++) {
+            const em = ex.embers[e];
+            if (em.life <= 0) continue;
+            const exPx = em.x * scaleX;
+            const exPy = em.y * scaleY;
+            overlayCtx.fillStyle = `rgba(255, ${Math.floor(140 + em.life * 110)}, 40, ${Math.max(0, em.life)})`;
+            overlayCtx.beginPath();
+            overlayCtx.arc(exPx, exPy, em.size * Math.max(0.4, em.life), 0, Math.PI * 2);
+            overlayCtx.fill();
+            if (!paused) {
+              em.x += em.vx;
+              em.y += em.vy;
+              em.vy += 0.12;
+              em.vx *= 0.96;
+              em.life -= em.decay;
+            }
+          }
+          overlayCtx.restore();
+          if (!paused) ex.age++;
+        }
+
+        // Subtle screen shake
+        if (shakeFrames > 0) {
+          const sx = (Math.random() - 0.5) * 2 * shakePower;
+          const sy = (Math.random() - 0.5) * 2 * shakePower;
+          simCanvas.style.transform = `translate(${sx}px, ${sy}px)`;
+          overlayCanvas.style.transform = `translate(${sx}px, ${sy}px)`;
+          shakeFrames--;
+          shakePower *= 0.88;
+        } else if (simCanvas.style.transform) {
+          simCanvas.style.transform = '';
+          overlayCanvas.style.transform = '';
+        }
+
+        if (!pointerInCanvas || pointerClientX < 0) return;
+        const radiusPx = Math.max(4, (brushSize - 0.3) * s);
+        const cx = pointerClientX - rect.left;
+        const cy = pointerClientY - rect.top;
+        const isSingleTool = selectedEl === CLICK_TOOL || selectedEl === HUMAN_TOOL || selectedEl === ANT_TOOL || selectedEl === DINO_TOOL;
+        overlayCtx.beginPath();
+        overlayCtx.arc(cx, cy, selectedEl === BOMB_TOOL ? Math.max(radiusPx, 18) : (isSingleTool ? 10 : radiusPx), 0, Math.PI * 2);
+        overlayCtx.strokeStyle = selectedEl === BOMB_TOOL ? 'rgba(251,113,133,0.9)' : (selectedEl === CLICK_TOOL ? 'rgba(34,197,94,0.9)' : 'rgba(226,232,240,0.75)');
+        overlayCtx.lineWidth = 1.5;
+        if (selectedEl === EMPTY) {
+          overlayCtx.setLineDash([4, 4]);
+        } else {
+          overlayCtx.setLineDash([]);
+        }
+        overlayCtx.stroke();
+      }
+
+      // Preset scene builders
+      function loadPreset(name) {
+        activePreset = name;
+        cells.fill(EMPTY);
+        life.fill(0);
+        powered.fill(0);
+        creatures = [];
+        explosions = [];
+        sprouts = [];
+        worldOranges = [];
+        floatingTexts = [];
+        shakeFrames = 0;
+        shakePower = 0;
+
+        if (name === 'world') {
+          // Ground & grassy valley
+          for (let x = 0; x < W; x++) {
+            const gy = Math.floor(H - 18 + Math.sin(x * 0.04) * 3);
+            for (let y = gy; y < H; y++) {
+              setCell(x, y, y < gy + 8 ? (x > W * 0.55 ? SOIL : SAND) : STONE);
+            }
+            if (x > 10 && x < W - 10 && Math.random() < 0.25) setCell(x, gy - 1, PLANT);
+          }
+          // Working electrical circuit on an upper glass/stone bridge
+          const by = Math.floor(H * 0.36);
+          const bx = Math.floor(W * 0.2);
+          const swX = Math.floor(W * 0.46);
+          const lampX = Math.floor(W * 0.72);
+          // Support shelf
+          for (let x = bx - 6; x <= lampX + 8; x++) {
+            setCell(x, by + 6, GLASS);
+            setCell(x, by + 7, GLASS);
+          }
+          // Battery block
+          for (let y = by - 2; y <= by + 4; y++) {
+            for (let x = bx - 3; x <= bx + 3; x++) setCell(x, y, BATTERY);
+          }
+          // Copper wire from battery to switch
+          for (let x = bx + 4; x < swX - 3; x++) {
+            setCell(x, by + 1, WIRE);
+            setCell(x, by + 2, WIRE);
+          }
+          // Switch (starts ON so the lamp glows immediately!)
+          for (let y = by - 1; y <= by + 3; y++) {
+            for (let x = swX - 3; x <= swX + 3; x++) setCell(x, y, SWITCH_ON);
+          }
+          // Wire from switch to lamp
+          for (let x = swX + 4; x < lampX - 4; x++) {
+            setCell(x, by + 1, WIRE);
+            setCell(x, by + 2, WIRE);
+          }
+          // Glowing Lamp bulb
+          for (let dy = -5; dy <= 5; dy++) {
+            for (let dx = -5; dx <= 5; dx++) {
+              if (dx * dx + dy * dy <= 25) setCell(lampX + dx, by + dy, LAMP);
+            }
+          }
+          // Secondary branch with an OFF switch leading to a TNT trap below
+          const sw2Y = by + 18;
+          for (let y = by + 3; y < sw2Y; y++) {
+            setCell(swX, y, WIRE);
+            setCell(swX + 1, y, WIRE);
+          }
+          for (let y = sw2Y; y <= sw2Y + 4; y++) {
+            for (let x = swX - 3; x <= swX + 3; x++) setCell(x, y, SWITCH_OFF);
+          }
+          for (let y = sw2Y + 5; y < H - 24; y++) {
+            setCell(swX, y, WIRE);
+          }
+          for (let dy = -2; dy <= 2; dy++) {
+            for (let dx = -3; dx <= 3; dx++) setCell(swX + dx, H - 23 + dy, TNT);
+          }
+          // Spawn cute living creatures on the ground
+          spawnCreature('human', W * 0.25, H - 24);
+          spawnCreature('human', W * 0.36, H - 24);
+          spawnCreature('human', W * 0.58, H - 24);
+          for (let k = 0; k < 6; k++) spawnCreature('ant', W * (0.14 + k * 0.06), H - 22);
+          spawnCreature('dino', W * 0.78, H - 26);
+          updateElectricity();
+        }
+
+        if (name === 'vessels') {
+          // 3 glass vessels of different widths connected at the bottom
+          const bottomY = H - 14;
+          const pipeH = 12;
+          const pipeTopY = bottomY - pipeH;
+          const leftX = Math.floor(W * 0.16);
+          const rightX = Math.floor(W * 0.84);
+
+          // Left narrow tall tube
+          const v1L = leftX;
+          const v1R = leftX + Math.max(18, Math.floor(W * 0.08));
+          const v1Top = Math.floor(H * 0.18);
+
+          // Middle wide basin
+          const v2L = Math.floor(W * 0.36);
+          const v2R = Math.floor(W * 0.64);
+          const v2Top = Math.floor(H * 0.28);
+
+          // Right narrow tilted-looking stepped tube
+          const v3R = rightX;
+          const v3L = rightX - Math.max(20, Math.floor(W * 0.09));
+          const v3Top = Math.floor(H * 0.22);
+
+          function glassRect(x0, y0, x1, y1) {
+            for (let y = y0; y <= y1; y++) {
+              for (let x = x0; x <= x1; x++) setCell(x, y, GLASS);
+            }
+          }
+
+          function clearRect(x0, y0, x1, y1) {
+            for (let y = y0; y <= y1; y++) {
+              for (let x = x0; x <= x1; x++) setCell(x, y, EMPTY);
+            }
+          }
+
+          // Floor shelf
+          for (let x = v1L - 8; x <= v3R + 8; x++) {
+            for (let y = bottomY + 3; y < bottomY + 6; y++) setCell(x, y, METAL);
+          }
+
+          // Horizontal connecting pipe walls
+          glassRect(v1L - 2, pipeTopY - 2, v3R + 2, bottomY + 2);
+          // Hollow connecting pipe interior
+          clearRect(v1L + 1, pipeTopY, v3R - 1, bottomY);
+
+          // Left tall vessel walls & interior
+          glassRect(v1L - 2, v1Top, v1R + 2, pipeTopY);
+          clearRect(v1L + 1, v1Top, v1R - 1, pipeTopY + 1);
+
+          // Middle wide vessel walls & interior
+          glassRect(v2L - 2, v2Top, v2R + 2, pipeTopY);
+          clearRect(v2L + 1, v2Top, v2R - 1, pipeTopY + 1);
+
+          // Right narrow vessel walls & interior
+          glassRect(v3L - 2, v3Top, v3R + 2, pipeTopY);
+          clearRect(v3L + 1, v3Top, v3R - 1, pipeTopY + 1);
+
+          // Fill connecting pipe with water
+          for (let y = pipeTopY; y <= bottomY; y++) {
+            for (let x = v1L + 1; x <= v3R - 1; x++) setCell(x, y, WATER);
+          }
+
+          // Fill left vessel HIGH so the law visibly equalizes all 3 vessels!
+          for (let y = v1Top + 8; y <= pipeTopY; y++) {
+            for (let x = v1L + 1; x <= v1R - 1; x++) setCell(x, y, WATER);
+          }
+
+          // Fill middle and right vessels LOW
+          for (let y = pipeTopY - 8; y <= pipeTopY; y++) {
+            for (let x = v2L + 1; x <= v2R - 1; x++) setCell(x, y, WATER);
+            for (let x = v3L + 1; x <= v3R - 1; x++) setCell(x, y, WATER);
+          }
+
+          // Floating oil droplet layer on middle tank surface for extra visual flair
+          for (let x = v2L + 4; x <= v2R - 4; x++) {
+            if (Math.random() < 0.75) setCell(x, pipeTopY - 10, OIL);
+          }
+        }
+
+        if (name === 'empty') {
+          return;
+        }
+
+        if (name === 'volcano') {
+          // Ground
+          for (let x = 0; x < W; x++) {
+            for (let y = H - 8; y < H; y++) setCell(x, y, STONE);
+          }
+          // Left water pond
+          for (let x = 8; x < Math.floor(W * 0.28); x++) {
+            for (let y = H - 22; y < H - 8; y++) setCell(x, y, WATER);
+          }
+          // Right oil + sand dune
+          for (let x = Math.floor(W * 0.72); x < W - 8; x++) {
+            const h = Math.floor(14 + Math.sin(x * 0.1) * 5);
+            for (let y = H - 8 - h; y < H - 8; y++) setCell(x, y, SAND);
+          }
+          // Volcano cone
+          const cx = Math.floor(W * 0.5);
+          const baseW = Math.floor(Math.min(W * 0.34, 86));
+          const peakY = Math.floor(H * 0.28);
+          for (let y = peakY; y < H - 8; y++) {
+            const t = (y - peakY) / (H - 8 - peakY);
+            const half = Math.floor(9 + t * (baseW - 9));
+            for (let x = cx - half; x <= cx + half; x++) {
+              if (!inBounds(x, y)) continue;
+              const craterHalf = Math.floor(6 + (1 - t) * 2);
+              if (Math.abs(x - cx) < craterHalf && y < H - 28) {
+                if (y > peakY + 5) setCell(x, y, LAVA);
+              } else {
+                setCell(x, y, STONE);
+              }
+            }
+          }
+          // Lava cap & gentle fire
+          for (let x = cx - 6; x <= cx + 6; x++) {
+            setCell(x, peakY + 3, LAVA);
+            if (Math.random() < 0.7) setCell(x, peakY - 1, FIRE);
+          }
+          // Snow on left & right slopes
+          for (let x = cx - 26; x <= cx + 26; x++) {
+            for (let y = peakY; y < peakY + 18; y++) {
+              if (inBounds(x, y) && cells[y * W + x] === EMPTY && inBounds(x, y + 1) && cells[(y + 1) * W + x] === STONE) {
+                setCell(x, y, SNOW);
+                if (inBounds(x, y - 1) && Math.random() < 0.6) setCell(x, y - 1, SNOW);
+              }
+            }
+          }
+          // Floating little plants near pond
+          for (let x = 10; x < 30; x += 5) {
+            setCell(x, H - 23, PLANT);
+            setCell(x, H - 24, PLANT);
+          }
+        }
+
+        if (name === 'hourglass') {
+          const cx = Math.floor(W * 0.5);
+          const topY = 12;
+          const midY = Math.floor(H * 0.5);
+          const botY = H - 12;
+          const maxR = Math.min(48, Math.floor(W * 0.25));
+          // Top & bottom caps
+          for (let x = cx - maxR; x <= cx + maxR; x++) {
+            setCell(x, topY, GLASS);
+            setCell(x, topY + 1, GLASS);
+            setCell(x, botY, GLASS);
+            setCell(x, botY - 1, GLASS);
+          }
+          for (let y = topY; y <= botY; y++) {
+            const dist = Math.abs(y - midY);
+            const t = dist / Math.max(1, (botY - topY) * 0.5);
+            const r = Math.max(3, Math.floor(t * maxR));
+            setCell(cx - r, y, GLASS);
+            setCell(cx - r - 1, y, GLASS);
+            setCell(cx + r, y, GLASS);
+            setCell(cx + r + 1, y, GLASS);
+            if (y > topY + 12 && y < midY - 6) {
+              for (let x = cx - r + 2; x <= cx + r - 2; x++) {
+                if (Math.random() < 0.92) setCell(x, y, SAND);
+              }
+            }
+          }
+        }
+
+        if (name === 'lab') {
+          // Floor
+          for (let x = 0; x < W; x++) {
+            for (let y = H - 6; y < H; y++) setCell(x, y, METAL);
+          }
+          // Tank 1: Acid in Glass
+          const t1x = Math.floor(W * 0.14);
+          const tw = Math.floor(W * 0.22);
+          for (let y = H - 46; y < H - 6; y++) {
+            setCell(t1x, y, GLASS);
+            setCell(t1x + tw, y, GLASS);
+          }
+          for (let x = t1x; x <= t1x + tw; x++) setCell(x, H - 6, GLASS);
+          for (let x = t1x + 2; x < t1x + tw - 1; x++) {
+            for (let y = H - 28; y < H - 7; y++) setCell(x, y, ACID);
+          }
+          // Tank 2: Water + Oil layered
+          const t2x = Math.floor(W * 0.4);
+          for (let y = H - 52; y < H - 6; y++) {
+            setCell(t2x, y, GLASS);
+            setCell(t2x + tw, y, GLASS);
+          }
+          for (let x = t2x + 2; x < t2x + tw - 1; x++) {
+            for (let y = H - 24; y < H - 7; y++) setCell(x, y, WATER);
+            for (let y = H - 36; y < H - 24; y++) setCell(x, y, OIL);
+          }
+          // Chamber 3: TNT & Gunpowder bunker
+          const t3x = Math.floor(W * 0.66);
+          for (let x = t3x; x <= t3x + tw; x++) {
+            setCell(x, H - 36, STONE);
+          }
+          for (let y = H - 36; y < H - 6; y++) {
+            setCell(t3x, y, STONE);
+            setCell(t3x + tw, y, STONE);
+          }
+          for (let x = t3x + 6; x < t3x + tw - 6; x += 4) {
+            for (let y = H - 14; y < H - 7; y++) setCell(x, y, TNT);
+          }
+          for (let x = t3x + 3; x < t3x + tw - 3; x++) {
+            for (let y = H - 24; y < H - 16; y++) {
+              if (Math.random() < 0.7) setCell(x, y, GUNPOWDER);
+            }
+          }
+          // Top wood shelf with ice melting
+          for (let x = t1x + 4; x < t2x + tw - 4; x++) {
+            setCell(x, 38, WOOD);
+          }
+          for (let x = t1x + 8; x < t1x + 32; x++) {
+            for (let y = 26; y < 38; y++) setCell(x, y, ICE);
+          }
+          // Little plant pot
+          for (let x = t2x + 6; x < t2x + 18; x++) {
+            setCell(x, 37, PLANT);
+            setCell(x, 36, PLANT);
+          }
+        }
+
+        if (name === 'forest') {
+          // Ground hills
+          for (let x = 0; x < W; x++) {
+            const groundY = Math.floor(H - 22 + Math.sin(x * 0.045) * 6);
+            for (let y = groundY; y < H; y++) {
+              setCell(x, y, y < groundY + 4 ? SAND : STONE);
+            }
+            if (x > W * 0.35 && x < W * 0.65) {
+              for (let y = H - 21; y < H - 10; y++) {
+                if (cells[y * W + x] === EMPTY) setCell(x, y, WATER);
+              }
+            }
+          }
+          // Trees
+          const treePositions = [Math.floor(W * 0.14), Math.floor(W * 0.25), Math.floor(W * 0.74), Math.floor(W * 0.85)];
+          treePositions.forEach((tx, idx) => {
+            const gy = Math.floor(H - 22 + Math.sin(tx * 0.045) * 6);
+            const h = 24 + (idx % 2) * 8;
+            for (let y = gy - h; y < gy; y++) {
+              setCell(tx - 1, y, WOOD);
+              setCell(tx, y, WOOD);
+              setCell(tx + 1, y, WOOD);
+            }
+            for (let dy = -12; dy <= 2; dy++) {
+              for (let dx = -11; dx <= 11; dx++) {
+                if (dx * dx + dy * dy <= 105 && Math.random() < 0.86) {
+                  setCell(tx + dx, gy - h + dy, PLANT);
+                }
+              }
+            }
+          });
+          // Small campfire
+          const fx = Math.floor(W * 0.5);
+          for (let x = fx - 5; x <= fx + 5; x++) setCell(x, H - 24, WOOD);
+          for (let x = fx - 3; x <= fx + 3; x++) setCell(x, H - 25, FIRE);
+        }
+
+        if (name === 'fireworks') {
+          for (let x = 0; x < W; x++) {
+            for (let y = H - 6; y < H; y++) setCell(x, y, METAL);
+          }
+          const spots = [0.22, 0.38, 0.5, 0.62, 0.78];
+          spots.forEach((p) => {
+            const sx = Math.floor(W * p);
+            for (let y = H - 18; y < H - 6; y++) {
+              setCell(sx - 4, y, STONE);
+              setCell(sx + 4, y, STONE);
+            }
+            for (let x = sx - 3; x <= sx + 3; x++) {
+              for (let y = H - 16; y < H - 6; y++) setCell(x, y, GUNPOWDER);
+            }
+            setCell(sx, H - 18, TNT);
+            setCell(sx, H - 19, TNT);
+            setCell(sx, H - 20, SPARK);
+          });
+        }
+      }
+
+      // Resize grid dynamically on load while keeping crisp pixels
+      function resizeCanvas(keepContent = false) {
+        const rect = canvasWrap.getBoundingClientRect();
+        const aspect = Math.max(0.6, Math.min(2.6, rect.width / Math.max(1, rect.height)));
+        const targetH = Math.max(120, Math.min(185, Math.round(rect.height / 3.6)));
+        const targetW = Math.max(140, Math.min(340, Math.round(targetH * aspect)));
+
+        if (keepContent && W === targetW && H === targetH) {
+          renderOverlay();
+          return;
+        }
+
+        W = targetW;
+        H = targetH;
+        simCanvas.width = W;
+        simCanvas.height = H;
+        cells = new Uint8Array(W * H);
+        life = new Uint8Array(W * H);
+        tint = new Uint8Array(W * H);
+        updated = new Uint8Array(W * H);
+        bfsVisited = new Uint8Array(W * H);
+        bfsQueue = new Int32Array(W * H);
+        powered = new Uint8Array(W * H);
+        imgData = simCtx.createImageData(W, H);
+        pixels32 = new Uint32Array(imgData.data.buffer);
+        loadPreset(activePreset);
+        renderOverlay();
+      }
+
+      // Build UI element buttons
+      function buildPalette() {
+        const groups = {
+          granular: document.getElementById('group-granular'),
+          liquid: document.getElementById('group-liquid'),
+          solid: document.getElementById('group-solid'),
+          gas: document.getElementById('group-gas'),
+          electric: document.getElementById('group-electric'),
+          creature: document.getElementById('group-creature'),
+          tool: document.getElementById('group-tool')
+        };
+
+        MATERIALS.forEach((m) => {
+          const btn = document.createElement('button');
+          btn.className = 'el-btn' + (m.id === selectedEl ? ' active' : '');
+          btn.dataset.elId = String(m.id);
+          btn.innerHTML = `<span class="swatch" style="background:${m.color}"></span><span class="el-name">${m.name}</span>`;
+          btn.addEventListener('click', () => {
+            selectElement(m.id);
+            playClickSound();
+          });
+          groups[m.group].appendChild(btn);
+        });
+      }
+
+      function selectElement(id) {
+        selectedEl = id;
+        document.querySelectorAll('.el-btn').forEach((b) => {
+          b.classList.toggle('active', Number(b.dataset.elId) === id);
+        });
+        if (id === ORANGE_TOOL) {
+          document.getElementById('activeDesc').textContent = 'Апельсин — поставь рядом с человечком, и он подбежит, возьмёт его в руки и съест по кусочкам!';
+          return;
+        }
+        const mat = MATERIALS.find((m) => m.id === id);
+        if (mat) {
+          document.getElementById('activeDesc').textContent = mat.desc;
+        }
+      }
+
+      // Pointer to grid coords
+      function updatePointerGrid(clientX, clientY) {
+        const rect = simCanvas.getBoundingClientRect();
+        pointerClientX = clientX;
+        pointerClientY = clientY;
+        pointerGridX = Math.floor(((clientX - rect.left) / Math.max(1, rect.width)) * W);
+        pointerGridY = Math.floor(((clientY - rect.top) / Math.max(1, rect.height)) * H);
+      }
+
+      function handlePointerDown(e) {
+        ensureAudio();
+        pointerInCanvas = true;
+        isDrawing = true;
+        pointerButton = e.button;
+        updatePointerGrid(e.clientX, e.clientY);
+        lastGridX = pointerGridX;
+        lastGridY = pointerGridY;
+        const type = pointerButton === 2 ? EMPTY : selectedEl;
+        paintCircle(pointerGridX, pointerGridY, type);
+        if (e.target.setPointerCapture) {
+          try { e.target.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+        const hint = document.getElementById('hintToast');
+        if (hint) hint.style.opacity = '0';
+      }
+
+      function handlePointerMove(e) {
+        pointerInCanvas = true;
+        updatePointerGrid(e.clientX, e.clientY);
+        if (!isDrawing) return;
+        const type = pointerButton === 2 ? EMPTY : selectedEl;
+        paintLine(lastGridX, lastGridY, pointerGridX, pointerGridY, type);
+        lastGridX = pointerGridX;
+        lastGridY = pointerGridY;
+      }
+
+      function handlePointerUp() {
+        isDrawing = false;
+      }
+
+      simCanvas.addEventListener('pointerdown', handlePointerDown);
+      window.addEventListener('pointermove', handlePointerMove);
+      window.addEventListener('pointerup', handlePointerUp);
+      simCanvas.addEventListener('pointerleave', () => { pointerInCanvas = false; });
+      simCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      simCanvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 1 : -1;
+        brushSize = Math.max(1, Math.min(24, brushSize + delta));
+        document.getElementById('brushSlider').value = String(brushSize);
+        document.getElementById('brushVal').textContent = String(brushSize);
+      }, { passive: false });
+
+      // Controls wiring
+      const pauseBtn = document.getElementById('pauseBtn');
+      const stepBtn = document.getElementById('stepBtn');
+      const replaceBtn = document.getElementById('replaceBtn');
+      const vesselsBtn = document.getElementById('vesselsBtn');
+      const soundBtn = document.getElementById('soundBtn');
+      const clearBtn = document.getElementById('clearBtn');
+      const brushSlider = document.getElementById('brushSlider');
+      const brushVal = document.getElementById('brushVal');
+      const windSlider = document.getElementById('windSlider');
+      const windVal = document.getElementById('windVal');
+      const speedSlider = document.getElementById('speedSlider');
+      const speedVal = document.getElementById('speedVal');
+      const speedBoostBtn = document.getElementById('speedBoostBtn');
+      const speedMenuBtn = document.getElementById('speedMenuBtn');
+      const speedDropdown = document.getElementById('speedDropdown');
+
+      function updateSpeedBoostUI() {
+        speedBoostBtn.textContent = `⏩ ${timeBoostFactor}×`;
+        speedBoostBtn.classList.toggle('active', timeBoostActive);
+        speedMenuBtn.classList.toggle('active', timeBoostActive);
+        const eff = timeBoostActive ? timeBoostFactor : simSpeed;
+        speedVal.textContent = `${eff}×`;
+        speedDropdown.querySelectorAll('.speed-opt').forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.dataset.factor) === timeBoostFactor);
+        });
+      }
+
+      // Populate 2x .. 10x options
+      for (let f = 2; f <= 10; f++) {
+        const opt = document.createElement('button');
+        opt.className = 'speed-opt' + (f === timeBoostFactor ? ' active' : '');
+        opt.dataset.factor = String(f);
+        opt.textContent = `${f}×`;
+        opt.addEventListener('click', (e) => {
+          e.stopPropagation();
+          timeBoostFactor = f;
+          timeBoostActive = true;
+          speedDropdown.classList.remove('open');
+          updateSpeedBoostUI();
+          playClickSound();
+        });
+        speedDropdown.appendChild(opt);
+      }
+
+      speedBoostBtn.addEventListener('click', () => {
+        timeBoostActive = !timeBoostActive;
+        updateSpeedBoostUI();
+        playClickSound();
+      });
+
+      speedMenuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const rect = speedMenuBtn.getBoundingClientRect();
+        speedDropdown.style.top = `${Math.round(rect.bottom + 6)}px`;
+        speedDropdown.style.right = `${Math.max(8, Math.round(window.innerWidth - rect.right))}px`;
+        speedDropdown.classList.toggle('open');
+        playClickSound();
+      });
+
+      window.addEventListener('click', (e) => {
+        if (!speedDropdown.contains(e.target) && e.target !== speedMenuBtn) {
+          speedDropdown.classList.remove('open');
+        }
+      });
+      const gravLabel = document.getElementById('gravLabel');
+
+      function togglePause() {
+        paused = !paused;
+        pauseBtn.textContent = paused ? '▶ Старт' : '⏸ Пауза';
+        pauseBtn.classList.toggle('active', paused);
+        playClickSound();
+      }
+
+      pauseBtn.addEventListener('click', togglePause);
+
+      stepBtn.addEventListener('click', () => {
+        paused = true;
+        pauseBtn.textContent = '▶ Старт';
+        pauseBtn.classList.add('active');
+        stepOnce = true;
+        playClickSound();
+      });
+
+      replaceBtn.addEventListener('click', () => {
+        replaceMode = !replaceMode;
+        replaceBtn.classList.toggle('active', replaceMode);
+        playClickSound();
+      });
+
+      vesselsBtn.addEventListener('click', () => {
+        communicatingVessels = !communicatingVessels;
+        vesselsBtn.classList.toggle('active', communicatingVessels);
+        playClickSound();
+      });
+
+      soundBtn.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        soundBtn.textContent = soundEnabled ? '🔊' : '🔇';
+        soundBtn.classList.toggle('active', soundEnabled);
+        if (soundEnabled) playClickSound();
+      });
+
+      clearBtn.addEventListener('click', () => {
+        loadPreset('empty');
+        playClickSound();
+      });
+
+      brushSlider.addEventListener('input', () => {
+        brushSize = Number(brushSlider.value);
+        brushVal.textContent = String(brushSize);
+      });
+
+      windSlider.addEventListener('input', () => {
+        wind = Number(windSlider.value);
+        windVal.textContent = wind === 0 ? '0' : (wind > 0 ? `→ +${wind}` : `← ${wind}`);
+      });
+
+      speedSlider.addEventListener('input', () => {
+        simSpeed = Number(speedSlider.value);
+        speedVal.textContent = `${simSpeed}×`;
+      });
+
+      document.querySelectorAll('.seg-btn[data-grav]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          gravity = Number(btn.dataset.grav);
+          document.querySelectorAll('.seg-btn[data-grav]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          gravLabel.textContent = gravity === 1 ? 'Обычная' : (gravity === 0 ? 'Невесомость' : 'Обратная');
+          playClickSound();
+        });
+      });
+
+      document.querySelectorAll('[data-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          loadPreset(btn.dataset.preset);
+          playClickSound();
+        });
+      });
+
+      // Keyboard shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePause();
+        } else if (e.key === 'c' || e.key === 'C' || e.key === 'с' || e.key === 'С') {
+          loadPreset('empty');
+        } else if (e.key === '[') {
+          brushSize = Math.max(1, brushSize - 1);
+          brushSlider.value = String(brushSize);
+          brushVal.textContent = String(brushSize);
+        } else if (e.key === ']') {
+          brushSize = Math.min(24, brushSize + 1);
+          brushSlider.value = String(brushSize);
+          brushVal.textContent = String(brushSize);
+        }
+      });
+
+      // Resize observer
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => resizeCanvas(true), 120);
+      });
+
+      // Main loop
+      const fpsLabel = document.getElementById('fpsLabel');
+      const countLabel = document.getElementById('countLabel');
+      let frames = 0;
+      let lastFpsCheck = performance.now();
+      let rafId = null;
+
+      function loop(now) {
+        if (isDrawing && selectedEl !== BOMB_TOOL && selectedEl !== CLICK_TOOL && selectedEl !== HUMAN_TOOL && selectedEl !== DINO_TOOL && selectedEl !== ANT_TOOL && selectedEl !== ORANGE_TOOL) {
+          const type = pointerButton === 2 ? EMPTY : selectedEl;
+          paintCircle(pointerGridX, pointerGridY, type);
+        }
+
+        const dtMs = Math.min(100, Math.max(0, now - lastFrameTime));
+        lastFrameTime = now;
+        const effSpeed = timeBoostActive ? timeBoostFactor : simSpeed;
+
+        if (!paused || stepOnce) {
+          // Advance real-time seed growth scaled by time multiplier
+          const growthDelta = stepOnce ? 1000 : dtMs * effSpeed;
+          for (let k = 0; k < sprouts.length; k++) {
+            sprouts[k].growthMs = (sprouts[k].growthMs || 0) + growthDelta;
+          }
+          const steps = stepOnce ? 1 : Math.min(10, Math.max(1, effSpeed));
+          for (let s = 0; s < steps; s++) stepSimulation();
+          stepOnce = false;
+        }
+
+        const particleCount = renderSimulation();
+        renderOverlay();
+
+        frames++;
+        if (now - lastFpsCheck >= 500) {
+          const fps = Math.round((frames * 1000) / (now - lastFpsCheck));
+          fpsLabel.textContent = `FPS: ${fps}`;
+          countLabel.textContent = `Частиц: ${particleCount.toLocaleString('ru-RU')} · Существ: ${creatures.length}`;
+          frames = 0;
+          lastFpsCheck = now;
+        }
+
+        rafId = requestAnimationFrame(loop);
+      }
+
+      window.onload = () => {
+        buildPalette();
+        const orangeToolBtn = document.getElementById('orangeToolBtn');
+        if (orangeToolBtn) {
+          orangeToolBtn.addEventListener('click', () => {
+            selectElement(ORANGE_TOOL);
+            playClickSound();
+          });
+        }
+        updateInventoryUI();
+        resizeCanvas(false);
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>
