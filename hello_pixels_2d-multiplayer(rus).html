@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Hello Pixels — 2D Песочница</title>
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <style>
     :root {
       --bg: #0a0e16;
@@ -800,7 +801,7 @@
       </div>
 
       <div class="mp-note">
-        В этом предпросмотре нет внешнего игрового сервера, поэтому код работает для синхронизации в реальном времени между открытыми вкладками одного браузера (игровой курсор друга, существа, взрывы, рисование и переключатели).
+        Мультиплеер работает через <b>PeerJS (WebRTC)</b> напрямую между устройствами по 4-значному коду комнаты — идеально для GitHub Pages без отдельного сервера! Если интернет-сигналинг недоступен, автоматически включается локальная синхронизация вкладок.
       </div>
     </div>
   </div>
@@ -1023,11 +1024,32 @@
       let remoteCursor = { active: false, x: 0, y: 0, lastSeen: 0 };
       let lastCursorSent = 0;
 
+      let mpPeer = null;
+      let mpConns = new Map();
+      let mpIsHost = false;
+      let mpConnStatus = '';
+
+      function mpSetErr(text) {
+        const el = document.getElementById('mpErr');
+        if (el) el.textContent = text || '';
+      }
+
+      function mpRelay(payload, excludeId) {
+        mpConns.forEach((conn, peerId) => {
+          if (peerId === excludeId) return;
+          if (conn && conn.open) {
+            try { conn.send(payload); } catch (_) {}
+          }
+        });
+      }
+
       function mpSend(msg) {
-        if (!mpChannel || mpIsApplyingRemote) return;
-        try {
-          mpChannel.postMessage(Object.assign({ sender: mpClientId, ts: Date.now() }, msg));
-        } catch (_) {}
+        if (mpIsApplyingRemote) return;
+        const payload = Object.assign({ sender: mpClientId, ts: Date.now() }, msg);
+        if (mpChannel) {
+          try { mpChannel.postMessage(payload); } catch (_) {}
+        }
+        mpRelay(payload, null);
       }
 
       function mpUpdateUI() {
@@ -1043,10 +1065,14 @@
           lobby.style.display = 'none';
           room.style.display = 'flex';
           codeEl.textContent = mpRoomCode;
-          const total = 1 + mpPeers.size;
-          statusEl.textContent = total > 1
-            ? `Подключено игроков: ${total} · Синхронизация активна`
-            : `В комнате: 1 · Ожидание друга...`;
+          const total = 1 + new Set([...mpPeers, ...mpConns.keys()]).size;
+          if (mpConnStatus) {
+            statusEl.textContent = mpConnStatus;
+          } else {
+            statusEl.textContent = total > 1
+              ? `Подключено игроков: ${total} · PeerJS активен`
+              : `В комнате: 1 · Ожидание друга...`;
+          }
         } else {
           btn.textContent = '👥 Мультиплеер';
           btn.classList.remove('active');
@@ -1136,10 +1162,107 @@
         }
       }
 
+      function mpBindConn(conn, isIncoming) {
+        const remoteId = conn.peer;
+        conn.on('open', () => {
+          mpConns.set(remoteId, conn);
+          mpConnStatus = '';
+          mpSetErr('');
+          mpUpdateUI();
+          if (isIncoming) {
+            // Host sends initial state snapshot to newly joined friend
+            const snapshot = {
+              sender: mpClientId,
+              type: 'sync_state',
+              preset: activePreset,
+              gravity,
+              wind,
+              weatherTemp,
+              weatherRain,
+              communicatingVessels,
+              creatures: creatures.map(c => ({
+                type: c.type, x: c.x, y: c.y, dir: c.dir, color: c.color
+              }))
+            };
+            try { conn.send(snapshot); } catch (_) {}
+          } else {
+            try { conn.send({ sender: mpClientId, type: 'hello' }); } catch (_) {}
+          }
+        });
+        conn.on('data', (data) => {
+          // Host relays incoming actions to all other connected peers
+          if (mpIsHost && data && data.sender) {
+            mpRelay(data, remoteId);
+          }
+          mpHandleMessage({ data });
+        });
+        conn.on('close', () => {
+          mpConns.delete(remoteId);
+          mpPeers.delete(remoteId);
+          remoteCursor.active = false;
+          mpUpdateUI();
+        });
+        conn.on('error', () => {
+          mpConns.delete(remoteId);
+          mpUpdateUI();
+        });
+      }
+
+      function mpCreateHostRoom(attempt = 0) {
+        mpLeaveRoom();
+        const code = String(Math.floor(1000 + Math.random() * 9000));
+        mpRoomCode = code;
+        mpIsHost = true;
+        mpConnStatus = 'Подключение к серверу PeerJS...';
+        mpSetErr('');
+        // Local same-browser fallback channel always ready
+        try {
+          if (typeof BroadcastChannel !== 'undefined') {
+            mpChannel = new BroadcastChannel('hello-pixels-room-' + code);
+            mpChannel.onmessage = mpHandleMessage;
+          }
+        } catch (_) {}
+        mpUpdateUI();
+
+        if (typeof Peer === 'undefined') {
+          mpConnStatus = 'PeerJS недоступен · Локальный режим вкладок';
+          mpUpdateUI();
+          return;
+        }
+
+        try {
+          const hostId = 'hello-pixels-room-' + code;
+          mpPeer = new Peer(hostId, { debug: 0 });
+          mpPeer.on('open', () => {
+            mpConnStatus = '';
+            mpUpdateUI();
+            playClickSound();
+          });
+          mpPeer.on('connection', (conn) => {
+            mpBindConn(conn, true);
+          });
+          mpPeer.on('error', (err) => {
+            if (err && err.type === 'unavailable-id' && attempt < 4) {
+              mpCreateHostRoom(attempt + 1);
+              return;
+            }
+            mpConnStatus = 'Локальный режим (нет связи с PeerJS)';
+            mpUpdateUI();
+          });
+        } catch (_) {
+          mpConnStatus = 'Локальный режим (нет связи с PeerJS)';
+          mpUpdateUI();
+        }
+      }
+
       function mpJoinRoom(code) {
         mpLeaveRoom();
         mpRoomCode = code;
+        mpIsHost = false;
         mpPeers.clear();
+        mpConnStatus = 'Подключение к комнате ' + code + '...';
+        mpSetErr('');
+        // Local same-browser fallback channel
         try {
           if (typeof BroadcastChannel !== 'undefined') {
             mpChannel = new BroadcastChannel('hello-pixels-room-' + code);
@@ -1148,16 +1271,53 @@
           }
         } catch (_) {}
         mpUpdateUI();
+
+        if (typeof Peer === 'undefined') {
+          mpConnStatus = 'PeerJS недоступен · Локальный режим вкладок';
+          mpUpdateUI();
+          return;
+        }
+
+        try {
+          mpPeer = new Peer({ debug: 0 });
+          mpPeer.on('open', () => {
+            const targetId = 'hello-pixels-room-' + code;
+            const conn = mpPeer.connect(targetId, { reliable: true });
+            mpBindConn(conn, false);
+          });
+          mpPeer.on('error', (err) => {
+            if (err && err.type === 'peer-unavailable') {
+              mpConnStatus = '';
+              mpSetErr('Комната ' + code + ' не найдена в сети PeerJS');
+            } else {
+              mpConnStatus = 'Локальный режим (нет связи с PeerJS)';
+            }
+            mpUpdateUI();
+          });
+        } catch (_) {
+          mpConnStatus = 'Локальный режим (нет связи с PeerJS)';
+          mpUpdateUI();
+        }
         playClickSound();
       }
 
       function mpLeaveRoom() {
+        mpConns.forEach((conn) => {
+          try { conn.close(); } catch (_) {}
+        });
+        mpConns.clear();
+        if (mpPeer) {
+          try { mpPeer.destroy(); } catch (_) {}
+          mpPeer = null;
+        }
         if (mpChannel) {
           mpSend({ type: 'bye' });
           try { mpChannel.close(); } catch (_) {}
           mpChannel = null;
         }
         mpRoomCode = null;
+        mpIsHost = false;
+        mpConnStatus = '';
         mpPeers.clear();
         remoteCursor.active = false;
         mpUpdateUI();
@@ -4185,8 +4345,7 @@
       });
 
       mpCreateBtn.addEventListener('click', () => {
-        const code = String(Math.floor(1000 + Math.random() * 9000));
-        mpJoinRoom(code);
+        mpCreateHostRoom(0);
       });
 
       mpJoinBtn.addEventListener('click', () => {
